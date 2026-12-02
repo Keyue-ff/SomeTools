@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="app-token" content="{{APP_TOKEN}}">
+<meta name="color-scheme" content="dark light">
+<title>本地流量分析 · 流量工作台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f7cff'/%3E%3Cpath d='M9 12h11l-3-3M23 20H12l3 3' stroke='%23fff' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app-shell">
+
+  <!-- ============================ 侧边导航 ============================ -->
+  <aside class="sidebar">
+    <div class="side-brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 8h12l-3-3"></path>
+          <path d="M20 16H8l3 3"></path>
+        </svg>
+      </span>
+      <span class="side-brand-text">
+        <strong>本地流量分析</strong>
+        <small>流量工作台</small>
+      </span>
+    </div>
+
+    <nav class="side-nav" aria-label="功能导航">
+      <button class="nav-item is-active" type="button" data-view="overview" aria-current="page">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.5" y="2.5" width="5.5" height="5.5" rx="1.4"></rect>
+            <rect x="10" y="2.5" width="5.5" height="5.5" rx="1.4"></rect>
+            <rect x="2.5" y="10" width="5.5" height="5.5" rx="1.4"></rect>
+            <rect x="10" y="10" width="5.5" height="5.5" rx="1.4"></rect>
+          </svg>
+        </span>
+        <span class="nav-text">概览</span>
+      </button>
+
+      <button class="nav-item" type="button" data-view="capture">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.5 6.5a10 10 0 0 1 13 0"></path>
+            <path d="M5.2 9.4a6 6 0 0 1 7.6 0"></path>
+            <path d="M7.9 12.2a2.2 2.2 0 0 1 2.2 0"></path>
+            <circle cx="9" cy="14.6" r=".9" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </span>
+        <span class="nav-text">抓包</span>
+        <span class="nav-live-dot" id="nav-capture-dot" hidden></span>
+      </button>
+
+      <button class="nav-item" type="button" data-view="packets">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M3 4.5h12M3 9h12M3 13.5h8"></path>
+          </svg>
+        </span>
+        <span class="nav-text">数据包</span>
+        <span class="nav-badge" id="nav-packet-count">0</span>
+      </button>
+
+      <button class="nav-item" type="button" data-view="analysis">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 15V9.5M7.5 15V5M12 15v-3.5M16 15V3"></path>
+          </svg>
+        </span>
+        <span class="nav-text">自动分析</span>
+        <span class="nav-badge" id="nav-flow-count">0</span>
+      </button>
+
+      <button class="nav-item" type="button" data-view="guard">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 2.2 3.6 4.6v4.2c0 3.4 2.2 6 5.4 7.4 3.2-1.4 5.4-4 5.4-7.4V4.6z"></path>
+            <path d="m6.8 8.8 1.6 1.6 3.2-3.4"></path>
+          </svg>
+        </span>
+        <span class="nav-text">防护</span>
+        <span class="nav-badge danger" id="nav-guard-count" hidden>0</span>
+      </button>
+
+      <button class="nav-item" type="button" data-view="defense">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 5.5h12M3 9h12M3 12.5h12"></path>
+            <circle cx="6.5" cy="5.5" r="1.4"></circle>
+            <circle cx="11.5" cy="9" r="1.4"></circle>
+            <circle cx="8" cy="12.5" r="1.4"></circle>
+          </svg>
+        </span>
+        <span class="nav-text">阻断与告警</span>
+      </button>
+
+      <button class="nav-item" type="button" data-view="visitors">
+        <span class="nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="7" cy="6.5" r="2.6"></circle>
+            <path d="M2.6 15.2c0-2.6 2-4.3 4.4-4.3s4.4 1.7 4.4 4.3"></path>
+            <path d="M12.4 4.2a2.6 2.6 0 0 1 0 5.1"></path>
+            <path d="M13.4 11.4c1.4.5 2.4 1.7 2.4 3.4"></path>
+          </svg>
+        </span>
+        <span class="nav-text">访客</span>
+        <span class="nav-badge warn" id="nav-visitor-count" hidden>0</span>
+      </button>
+    </nav>
+
+    <button class="side-status" id="side-status" data-state="idle" type="button" title="打开抓包控制">
+      <span class="side-status-dot" aria-hidden="true"></span>
+      <span class="side-status-text">
+        <b id="side-status-text">未启动</b>
+        <small id="side-status-sub">等待开始抓包</small>
+      </span>
+    </button>
+
+    <div class="side-foot">
+      <div class="admin-notice" id="admin-notice" hidden>
+        <span class="admin-notice-text" id="admin-notice-text">当前不是管理员，部分功能不可用</span>
+        <button class="btn small admin-elevate" id="btn-elevate" type="button">以管理员身份重启</button>
+      </div>
+      <span class="secure-note">
+        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 1.8 3.2 3.6v3.5c0 3.2 2 5.6 4.8 7.1 2.8-1.5 4.8-3.9 4.8-7.1V3.6z"></path>
+          <path d="m6 7.6 1.5 1.5L10.3 5.8"></path>
+        </svg>
+        数据仅保存在本机
+      </span>
+      <button class="side-quit" id="btn-quit" type="button">退出应用</button>
+    </div>
+  </aside>
+
+  <!-- ============================ 主区域 ============================ -->
+  <div class="main-shell">
+    <header class="topbar">
+      <div class="page-heading">
+        <span class="page-eyebrow" id="page-eyebrow">工作台</span>
+        <h1 id="page-title">概览</h1>
+        <p class="page-desc" id="page-desc"></p>
+      </div>
+      <div class="topbar-right">
+        <span class="status-pill" id="status-pill" data-state="idle">
+          <span class="dot"></span>
+          <span id="status-text">未启动</span>
+        </span>
+        <button class="icon-btn" id="btn-theme" type="button" title="切换深浅色主题" aria-label="切换主题">
+          <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 9.6A5.8 5.8 0 0 1 8.4 3.5a5.8 5.8 0 1 0 6.1 6.1z"></path>
+          </svg>
+        </button>
+        <button class="btn primary small top-toggle" id="btn-top-toggle" type="button">开始抓包</button>
+      </div>
+    </header>
+
+    <main class="layout">
+
+      <div id="alert" class="alert" role="alert" hidden>
+        <span id="alert-text"></span>
+        <button id="alert-action" class="btn ghost small alert-action" type="button" hidden></button>
+        <button id="alert-close" class="icon-btn" type="button" aria-label="关闭提示">×</button>
+      </div>
+
+      <!-- ============================ 概览 ============================ -->
+      <section class="view" id="view-overview" data-view="overview">
+
+        <section class="runbar">
+          <div class="runbar-state">
+            <span class="runbar-dot" id="overview-state" data-state="idle" aria-hidden="true"></span>
+            <div class="runbar-state-text">
+              <b id="overview-state-text">待机</b>
+              <small id="overview-interface">尚未开始</small>
+            </div>
+          </div>
+          <div class="runbar-metrics">
+            <div><span>连接</span><strong id="ov-flows">0</strong></div>
+            <div><span>服务</span><strong id="ov-sites">0</strong></div>
+            <div><span>经代理</span><strong id="ov-proxy">0</strong></div>
+          </div>
+          <div class="runbar-actions">
+            <button id="btn-overview-start" class="btn primary" type="button">开始抓包</button>
+            <button id="btn-overview-stop" class="btn danger" type="button" disabled>停止</button>
+          </div>
+        </section>
+        <p class="runbar-note" id="overview-summary"></p>
+
+        <section class="stat-strip" aria-label="统计">
+          <article class="stat">
+            <span class="stat-label">已捕获</span>
+            <strong class="stat-value" id="stat-captured">0</strong>
+            <span class="stat-sub" id="stat-captured-sub">本次会话</span>
+          </article>
+          <article class="stat">
+            <span class="stat-label">缓冲占用</span>
+            <strong class="stat-value" id="stat-stored">0</strong>
+            <span class="stat-sub" id="stat-stored-sub">上限 20000</span>
+          </article>
+          <article class="stat">
+            <span class="stat-label">包速率</span>
+            <strong class="stat-value" id="stat-rate">0.0</strong>
+            <span class="stat-sub">个 / 秒</span>
+          </article>
+          <article class="stat">
+            <span class="stat-label">吞吐</span>
+            <strong class="stat-value" id="stat-bytes">0 B</strong>
+            <span class="stat-sub">每秒</span>
+          </article>
+          <article class="stat" title="环形缓冲达到上限后覆盖最旧的数据包，是为了保留最新包而移除历史；这不是 Npcap 抓包丢包。">
+            <span class="stat-label">缓冲移出</span>
+            <strong class="stat-value" id="stat-dropped">0</strong>
+            <span class="stat-sub" id="stat-dropped-sub">未发生缓冲覆盖</span>
+          </article>
+          <article class="stat stat-wide">
+            <span class="stat-label">主要协议</span>
+            <div class="chips" id="stat-protocols"><span class="tiny">暂无数据</span></div>
+          </article>
+        </section>
+
+        <section class="panel trend-panel" aria-labelledby="trend-title">
+          <header class="panel-head">
+            <div>
+              <h2 id="trend-title">流量趋势</h2>
+              <p class="panel-sub">近 60 秒每秒字节数与包数</p>
+            </div>
+            <div class="trend-legend">
+              <span class="trend-legend-item"><i class="trend-dot bytes" aria-hidden="true"></i>字节 / 秒</span>
+              <span class="trend-legend-item"><i class="trend-dot packets" aria-hidden="true"></i>包 / 秒</span>
+            </div>
+          </header>
+          <div class="trend-chart" id="trend-chart">
+            <div class="trend-svg" id="trend-svg" role="img" aria-label="近 60 秒流量趋势：暂无数据"></div>
+            <div class="trend-tip" id="trend-tip" hidden></div>
+            <div class="trend-empty" id="trend-empty">
+              <strong>等待抓包数据</strong>
+              <span>开始抓包或导入 PCAP 后显示</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="overview-grid">
+          <section class="panel overview-panel">
+            <header class="panel-head">
+              <div><h2>最近数据包</h2></div>
+              <button class="btn ghost small" type="button" data-goto="packets">全部</button>
+            </header>
+            <div class="mini-packets" id="overview-packets"></div>
+          </section>
+
+          <section class="panel overview-panel">
+            <header class="panel-head">
+              <div><h2>流量构成</h2></div>
+              <button class="btn ghost small" type="button" data-goto="analysis">详细分析</button>
+            </header>
+            <div class="mini-categories" id="overview-categories"></div>
+            <div class="mini-sites" id="overview-sites"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ============================ 抓包 ============================ -->
+      <section class="view" id="view-capture" data-view="capture" hidden>
+        <section class="panel capture-panel">
+          <div class="panel-head">
+            <div><h2>抓包方式</h2></div>
+            <span class="hint" id="capture-hint">自动模式已就绪</span>
+          </div>
+
+          <div class="mode-switch" role="group" aria-label="抓包方式">
+            <button class="mode-option is-active" id="mode-auto" data-mode="auto" type="button" aria-pressed="true">
+              <span class="mode-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"></path>
+                  <circle cx="10" cy="10" r="3.2"></circle>
+                </svg>
+              </span>
+              <span class="mode-text">
+                <b>自动选择网卡</b>
+                <small>采样各网卡计数器，选当前流量最大的一块</small>
+              </span>
+              <span class="mode-badge">推荐</span>
+            </button>
+            <button class="mode-option" id="mode-manual" data-mode="manual" type="button" aria-pressed="false">
+              <span class="mode-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 7h12M4 13h12"></path>
+                  <circle cx="8" cy="7" r="1.6"></circle>
+                  <circle cx="13" cy="13" r="1.6"></circle>
+                </svg>
+              </span>
+              <span class="mode-text">
+                <b>手动指定网卡</b>
+                <small>固定抓回环、热点或 TUN 网卡时使用</small>
+              </span>
+            </button>
+          </div>
+
+          <div class="auto-panel" id="auto-panel">
+            <div class="auto-selected" id="auto-selected">
+              <div class="auto-selected-main">
+                <span class="auto-pick-label">自动选择</span>
+                <strong id="auto-selected-name">等待检测</strong>
+                <span class="auto-pick-tag" id="auto-selected-tag">—</span>
+              </div>
+              <p id="auto-selected-reason">开始抓包时会采样 0.8 秒，按当前网卡流量自动选择。</p>
+            </div>
+            <div class="auto-head">
+              <span>网卡流量排序（检测时）</span>
+              <button class="btn ghost small" id="auto-refresh" type="button">重新检测</button>
+            </div>
+            <div class="auto-list" id="auto-list">
+              <p class="auto-placeholder">正在读取网卡列表…</p>
+            </div>
+            <p class="auto-hint" id="auto-hint">采样只读取本机网卡计数器，不发送探测流量。</p>
+          </div>
+
+          <div class="manual-panel" id="manual-panel" hidden>
+            <div class="form-row">
+              <label class="field field-iface">
+                <span class="field-label">网卡</span>
+                <select id="iface" class="input" aria-describedby="iface-hint"></select>
+              </label>
+              <span class="spacer"></span>
+              <button id="btn-refresh-ifaces" class="btn ghost" type="button">刷新网卡</button>
+            </div>
+
+            <div class="iface-help" id="iface-help" data-kind="unknown">
+              <div class="iface-help-head">
+                <span class="iface-kind" id="iface-kind">网卡</span>
+                <strong id="iface-guide-name">正在读取网卡信息</strong>
+                <span class="iface-default-tag" id="iface-default-tag" hidden>当前默认上网</span>
+              </div>
+              <p class="iface-scope"><span>可抓范围</span><b id="iface-scope">—</b><span class="iface-address" id="iface-address"></span></p>
+              <p class="iface-hint" id="iface-hint">选择网卡后，这里会说明它适合抓取哪类流量。</p>
+            </div>
+
+            <div class="iface-quick" aria-label="代理抓包网卡建议">
+              <span class="iface-quick-label">快速选择</span>
+              <button class="iface-quick-btn" type="button" data-pick="loopback">本机代理 → 回环</button>
+              <button class="iface-quick-btn" type="button" data-pick="default">代理出站 → 当前上网</button>
+              <button class="iface-quick-btn" type="button" data-pick="hotspot">热点设备 → 热点网卡</button>
+            </div>
+
+            <div class="iface-multi" id="iface-multi">
+              <div class="iface-multi-head">
+                <span>同时抓取其他网卡</span>
+                <span class="tiny" id="iface-multi-count">未选择</span>
+              </div>
+              <div class="iface-multi-list" id="iface-multi-list">
+                <p class="auto-placeholder">正在读取网卡列表…</p>
+              </div>
+              <p class="tiny iface-multi-hint">同一台设备的流量可能在多块网卡上各出现一次；最多同时抓 8 块。</p>
+            </div>
+          </div>
+
+          <div class="form-row secondary-row">
+            <label class="field field-grow">
+              <span class="field-label">BPF 抓包过滤（可选）</span>
+              <input id="bpf" class="input mono" type="text" spellcheck="false"
+                     placeholder="例如 tcp port 443、host 192.168.1.10、not arp">
+            </label>
+            <label class="field field-small">
+              <span class="field-label">抓包长度</span>
+              <select id="snaplen" class="input">
+                <option value="262144">全包 262144</option>
+                <option value="65535">65535</option>
+                <option value="2048">2048</option>
+                <option value="512">512</option>
+                <option value="128">128</option>
+              </select>
+            </label>
+            <label class="field field-buffer">
+              <span class="field-label" title="只影响内存中保留的历史条数，不影响抓包驱动收包">缓冲条数</span>
+              <select id="buffer-size" class="input" title="缓冲满后会覆盖最旧的包，不代表抓包丢失">
+                <option value="5000">5,000</option>
+                <option value="20000" selected>20,000</option>
+                <option value="50000">50,000</option>
+                <option value="100000">100,000</option>
+              </select>
+            </label>
+            <label class="check-field">
+              <input type="checkbox" id="promisc" checked>
+              <span>混杂模式</span>
+            </label>
+          </div>
+          <p class="field-hint" id="buffer-hint" hidden></p>
+
+          <div class="actions-row">
+            <button id="btn-start" class="btn primary" type="button">开始抓包</button>
+            <button id="btn-stop" class="btn danger" type="button" disabled>停止抓包</button>
+            <span class="spacer"></span>
+            <span class="tiny" id="iface-note"></span>
+          </div>
+          <p class="capture-active-ifaces" id="capture-active-ifaces" hidden></p>
+          <p class="capture-drop-hint" id="capture-drop-hint" role="status" hidden></p>
+        </section>
+
+        <details class="panel guide-panel">
+          <summary class="guide-panel-head">
+            <span class="guide-panel-title">网卡参考</span>
+            <span class="guide-panel-hint">该抓哪一块网卡</span>
+            <span class="guide-detected" id="guide-detected"></span>
+          </summary>
+          <div class="guide-grid">
+            <article class="guide-card" data-kind="loopback">
+              <div class="guide-card-head">
+                <span class="guide-kind">回环</span>
+                <h3>本机应用 ↔ 本地代理</h3>
+              </div>
+              <p class="guide-scope">可抓：127.0.0.1 / ::1 上的本机连接</p>
+              <ul>
+                <li>浏览器、终端连接本机代理的 CONNECT / SOCKS 握手</li>
+                <li>本机服务之间的 HTTP、数据库和调试流量</li>
+              </ul>
+              <code>tcp port 7890</code>
+              <p class="guide-note">看不到代理转发到远端的加密内容；远端目标需改抓上游网卡。</p>
+            </article>
+
+            <article class="guide-card" data-kind="wireless">
+              <div class="guide-card-head">
+                <span class="guide-kind">无线 / 有线</span>
+                <h3>代理出站与普通上网</h3>
+              </div>
+              <p class="guide-scope">可抓：本机 Wi-Fi / 以太网收发的流量</p>
+              <ul>
+                <li>代理程序连接远端代理服务器的出站连接</li>
+                <li>未使用代理时的网页、视频、更新和系统流量</li>
+              </ul>
+              <code>host 代理服务器IP and tcp</code>
+              <p class="guide-note">普通无线网卡通常只能可靠看到本机流量。</p>
+            </article>
+
+            <article class="guide-card" data-kind="hotspot">
+              <div class="guide-card-head">
+                <span class="guide-kind">热点</span>
+                <h3>连接本机热点的其他设备</h3>
+              </div>
+              <p class="guide-scope">可抓：热点客户端 ↔ 本机（取决于驱动）</p>
+              <ul>
+                <li>手机、平板通过 Windows 移动热点上网的流量</li>
+                <li>活动热点通常出现 192.168.137.x 地址</li>
+              </ul>
+              <code>net 192.168.137.0/24</code>
+              <p class="guide-note">若热点网卡没有流量，可改抓上游 WLAN/有线网卡。</p>
+            </article>
+
+            <article class="guide-card" data-kind="tunnel">
+              <div class="guide-card-head">
+                <span class="guide-kind">TUN / VPN</span>
+                <h3>透明代理与隧道内目标</h3>
+              </div>
+              <p class="guide-scope">可抓：进入隧道的原始 IP 数据包</p>
+              <ul>
+                <li>代理开启 TUN 模式时的原始目标地址</li>
+                <li>WireGuard、OpenVPN、Tailscale 等虚拟网卡</li>
+              </ul>
+              <code>not port 53</code>
+              <p class="guide-note">上游物理网卡通常只能看到到代理服务器的加密隧道。</p>
+            </article>
+          </div>
+        </details>
+      </section>
+
+      <!-- ============================ 数据包 ============================ -->
+      <section class="view" id="view-packets" data-view="packets" hidden>
+        <section class="panel toolbar-panel">
+          <div class="toolbar-main">
+            <div class="filter-box">
+              <span class="filter-icon" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                  <circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path>
+                </svg>
+              </span>
+              <label class="sr-only" for="filter">显示过滤</label>
+              <input id="filter" class="input mono" type="text" spellcheck="false"
+                     placeholder="domain:example.com port:443，空格表示 AND">
+              <button id="btn-filter" class="btn" type="button">应用</button>
+              <button id="btn-reset-filter" class="btn ghost" type="button">重置</button>
+            </div>
+            <div class="toolbar-actions">
+              <button id="btn-pause" class="btn ghost" type="button" aria-pressed="false">暂停滚动</button>
+              <button id="btn-clear" class="btn ghost" type="button">清空缓冲</button>
+              <span class="divider" aria-hidden="true"></span>
+              <button id="btn-csv" class="btn ghost small" type="button">CSV</button>
+              <button id="btn-json" class="btn ghost small" type="button">JSON</button>
+              <button id="btn-pcap" class="btn ghost small" type="button">PCAP</button>
+              <span class="divider" aria-hidden="true"></span>
+              <button id="btn-import" class="btn ghost small" type="button">导入</button>
+              <button id="btn-snapshot" class="btn ghost small" type="button">快照</button>
+            </div>
+          </div>
+          <p id="filter-error" class="filter-error" role="alert" hidden></p>
+          <p class="filter-help">字段：ip、domain、src、dst、port、protocol、app、process、proxy、direction、category、service、site、flow、len</p>
+          <div class="filter-aux">
+            <div class="filter-chips" id="filter-chips" role="group" aria-label="快捷过滤">
+              <button class="filter-chip" type="button" data-filter="" aria-pressed="true">全部</button>
+              <button class="filter-chip" type="button" data-filter="proxy:yes" aria-pressed="false">代理</button>
+              <button class="filter-chip" type="button" data-filter="category:web" aria-pressed="false">网页</button>
+              <button class="filter-chip" type="button" data-filter="protocol:dns" aria-pressed="false">DNS</button>
+              <button class="filter-chip" type="button" data-filter="protocol:tls" aria-pressed="false">加密</button>
+              <button class="filter-chip" type="button" data-filter="direction:local" aria-pressed="false">本机</button>
+              <button class="filter-chip" type="button" data-filter="len:&gt;1200" aria-pressed="false">大包</button>
+              <button class="filter-chip" type="button" data-filter="category:dev" aria-pressed="false">开发</button>
+            </div>
+            <div class="filter-history" id="filter-history" aria-label="最近使用过的过滤" hidden></div>
+          </div>
+          <div class="import-confirm" id="import-confirm" role="group" aria-label="确认导入文件" hidden>
+            <div class="import-confirm-main">
+              <strong class="import-file-name" id="import-file-name">—</strong>
+              <p class="import-meta">
+                <span id="import-file-size">—</span>
+                <span class="import-type" id="import-file-type">—</span>
+              </p>
+              <p class="import-note" id="import-file-note"></p>
+            </div>
+            <div class="import-actions">
+              <button class="btn primary small" id="import-replace" type="button">替换导入（清空当前）</button>
+              <button class="btn ghost small" id="import-append" type="button">追加导入</button>
+              <button class="btn ghost small" id="import-cancel" type="button">取消</button>
+            </div>
+          </div>
+          <input type="file" id="import-file-input" accept=".pcap,.json,.pcapng" hidden>
+          <div class="packet-ribbon">
+            <div class="ribbon-item"><span>已捕获</span><b id="ribbon-captured">0</b></div>
+            <div class="ribbon-item"><span>缓冲</span><b id="ribbon-stored">0</b></div>
+            <div class="ribbon-item"><span>速率</span><b id="ribbon-rate">0.0 /s</b></div>
+            <div class="ribbon-item"><span>移出</span><b id="ribbon-evicted">0</b></div>
+            <div class="ribbon-item" title="解析队列满导致丢弃，并非 Npcap 抓包丢包">
+              <span>应用丢弃</span><b id="ribbon-app-dropped">0</b>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel table-panel">
+          <header class="panel-head">
+            <div><h2>实时数据包</h2></div>
+            <div class="table-head-tools">
+              <div class="density-switch" role="group" aria-label="表格密度">
+                <button class="btn ghost small density-btn" id="density-compact" type="button" aria-pressed="false">紧凑</button>
+                <button class="btn ghost small density-btn" id="density-comfort" type="button" aria-pressed="true">舒适</button>
+              </div>
+              <div class="table-meta">
+                <span id="table-meta">显示 0 条</span>
+                <button class="btn ghost small" id="btn-latest" type="button" hidden
+                        title="取消暂停并跳转到最新数据包">回到最新</button>
+                <span id="table-paused" class="tag warn" hidden>已暂停</span>
+              </div>
+            </div>
+          </header>
+          <div class="table-wrap" id="table-wrap">
+            <table class="pkt-table">
+              <colgroup>
+                <col class="col-time">
+                <col class="col-addr">
+                <col class="col-addr">
+                <col class="col-proto">
+                <col class="col-category">
+                <col class="col-proc">
+                <col class="col-proxy">
+                <col class="col-len">
+                <col class="col-summary">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">时间</th>
+                  <th scope="col">源地址 / 域名</th>
+                  <th scope="col">目标地址 / 域名</th>
+          <th scope="col">协议</th>
+                  <th scope="col">类别</th>
+                  <th scope="col">进程</th>
+                  <th scope="col">代理</th>
+                  <th scope="col" class="right">长度</th>
+                  <th scope="col">摘要</th>
+                </tr>
+              </thead>
+              <tbody id="packet-body"></tbody>
+            </table>
+            <div class="empty" id="empty-state">
+              <div class="empty-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 12h15l-4-4"></path><path d="M26 20H11l4 4"></path>
+                </svg>
+              </div>
+              <p class="empty-title" id="empty-title">尚未开始抓包</p>
+              <p class="empty-text" id="empty-text">在「抓包」页选择网卡并开始。</p>
+              <button class="btn ghost small empty-import" id="empty-import" type="button">导入 PCAP 分析</button>
+            </div>
+          </div>
+          <p class="table-foot" id="table-foot">表格最多保留最近 1000 行，完整缓冲可用于导出。</p>
+        </section>
+      </section>
+
+      <!-- ============================ 自动分析 ============================ -->
+      <section class="view" id="view-analysis" data-view="analysis" hidden>
+        <section class="panel analysis-hero">
+          <div class="analysis-hero-main">
+            <div class="analysis-eyebrow">
+              <span class="analysis-spark" aria-hidden="true"></span>
+              自动流量洞察
+            </div>
+            <h2>谁在连接什么，这些流量在做什么</h2>
+            <p id="analysis-overview">开始抓包后，这里会按应用、网站和用途整理连接。</p>
+          </div>
+          <div class="analysis-hero-side">
+            <span class="analysis-updated" id="analysis-updated">尚未生成分析</span>
+            <div class="analysis-hero-actions">
+              <button class="btn ghost small" id="analysis-refresh" type="button">刷新</button>
+              <details class="export-menu" id="analysis-export">
+                <summary class="btn ghost small export-summary" aria-controls="analysis-export-menu">导出分析</summary>
+                <div class="export-menu-list" id="analysis-export-menu" role="group" aria-label="导出自动分析">
+                  <button class="export-menu-item" type="button" data-analysis-export="csv-flows">CSV 连接明细</button>
+                  <button class="export-menu-item" type="button" data-analysis-export="csv-apps">CSV 应用汇总</button>
+                  <button class="export-menu-item" type="button" data-analysis-export="csv-sites">CSV 网站汇总</button>
+                  <button class="export-menu-item" type="button" data-analysis-export="csv-categories">CSV 类别汇总</button>
+                  <button class="export-menu-item" type="button" data-analysis-export="csv-behaviors">CSV 行为分析</button>
+                  <button class="export-menu-item" type="button" data-analysis-export="json">JSON 完整分析</button>
+                  <span class="export-menu-sep" aria-hidden="true"></span>
+                  <button class="export-menu-item" type="button" data-analysis-export="copy-insights">复制洞察摘要</button>
+                </div>
+              </details>
+            </div>
+          </div>
+          <div class="analysis-metrics" id="analysis-metrics">
+            <div class="analysis-metric"><span>连接</span><strong id="metric-flows">0</strong></div>
+            <div class="analysis-metric"><span>应用</span><strong id="metric-apps">0</strong></div>
+            <div class="analysis-metric"><span>网站 / 服务</span><strong id="metric-sites">0</strong></div>
+            <div class="analysis-metric"><span>经过代理</span><strong id="metric-proxy">0</strong></div>
+            <div class="analysis-metric"><span>加密连接</span><strong id="metric-encrypted">0</strong></div>
+          </div>
+        </section>
+
+        <section class="stat-strip reassembly-strip" aria-label="流重组统计">
+          <article class="stat">
+            <span class="stat-label">还原出的 HTTP 消息</span>
+            <strong class="stat-value" id="reassembly-messages">0</strong>
+            <span class="stat-sub">跨包拼接出的完整请求 / 响应</span>
+          </article>
+          <article class="stat">
+            <span class="stat-label">明文 HTTP/2 连接</span>
+            <strong class="stat-value" id="reassembly-h2">0</strong>
+            <span class="stat-sub">h2c 明文协商，不含加密流量</span>
+          </article>
+          <article class="stat">
+            <span class="stat-label">等待响应的请求</span>
+            <strong class="stat-value" id="reassembly-pending">0</strong>
+            <span class="stat-sub">已发出、尚未拿到响应</span>
+          </article>
+        </section>
+        <p class="tiny reassembly-note" id="reassembly-note">HTTPS 上的 HTTP/2 请求头在加密里看不到，只能确认协商了 h2，拿不到具体路径。</p>
+
+        <section class="panel analysis-panel behavior-panel" id="analysis-behaviors-panel"
+                 aria-label="行为分析">
+          <header class="analysis-panel-head">
+            <div>
+              <h3>行为分析</h3>
+              <p class="analysis-subtitle">按应用与目标识别常见行为</p>
+            </div>
+            <span class="panel-count" id="analysis-behaviors-count">0 项命中</span>
+          </header>
+          <div class="behavior-grid" id="analysis-behaviors"
+               aria-label="识别出的常见网络行为"></div>
+        </section>
+
+        <div class="analysis-empty panel" id="analysis-empty">
+          <div class="analysis-empty-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 13h16l-4-4"></path><path d="M34 27H18l4 4"></path>
+              <circle cx="29" cy="12" r="5"></circle><path d="m33 16 4 4"></path>
+            </svg>
+          </div>
+          <h3>等待第一组可分析的连接</h3>
+          <p>DNS、TLS SNI、HTTP Host、代理目标、进程和端口会被组合成可读的连接画像。</p>
+        </div>
+
+        <div id="analysis-body" hidden>
+          <div class="analysis-insights" id="analysis-insights"></div>
+
+          <div class="analysis-duo">
+            <section class="panel analysis-panel">
+              <header class="analysis-panel-head">
+                <div>
+                  <h3>流量用途分布</h3>
+                  <p class="analysis-subtitle">按传输字节排序，点击可筛选</p>
+                </div>
+              </header>
+              <div class="category-list" id="analysis-categories"></div>
+            </section>
+
+            <section class="panel analysis-panel">
+              <header class="analysis-panel-head">
+                <div>
+                  <h3>应用 / 进程</h3>
+                  <p class="analysis-subtitle">哪些程序产生了最多流量</p>
+                </div>
+              </header>
+              <div class="app-list" id="analysis-apps"></div>
+            </section>
+          </div>
+
+          <section class="panel analysis-panel">
+            <header class="analysis-panel-head">
+              <div>
+                <h3>网站 / 服务分组</h3>
+                <p class="analysis-subtitle">同一服务、同一主域名下的请求归在一起</p>
+              </div>
+              <span class="panel-count" id="analysis-sites-count">0 个目标</span>
+            </header>
+            <div class="site-grid" id="analysis-sites"></div>
+          </section>
+
+          <section class="panel analysis-panel flow-panel">
+            <header class="analysis-panel-head flow-panel-head">
+              <div>
+                <h3>连接明细</h3>
+                <p class="analysis-subtitle">按最近活动排序</p>
+              </div>
+              <div class="flow-tools">
+                <input class="input flow-search" id="flow-search" type="search"
+                       placeholder="搜索应用、服务、域名、IP" aria-label="搜索连接">
+                <select class="input flow-sort" id="flow-sort" aria-label="连接排序">
+                  <option value="recent">最近活动</option>
+                  <option value="bytes">流量</option>
+                  <option value="packets">包数</option>
+                  <option value="app">应用名</option>
+                </select>
+                <select class="input flow-category" id="flow-category" aria-label="按类别筛选连接">
+                  <option value="">全部类别</option>
+                </select>
+              </div>
+            </header>
+            <div class="table-wrap analysis-table-wrap">
+              <table class="flow-table">
+                <colgroup>
+                  <col class="flow-col-time">
+                  <col class="flow-col-app">
+                  <col class="flow-col-target">
+                  <col class="flow-col-http">
+                  <col class="flow-col-category">
+                  <col class="flow-col-proto">
+                  <col class="flow-col-data">
+                  <col class="flow-col-state">
+                  <col class="flow-col-action">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>最近活动</th>
+                    <th>应用</th>
+                    <th>目标 / 服务</th>
+                    <th>HTTP 路径</th>
+                    <th>类别</th>
+                    <th>协议</th>
+                    <th class="right">流量 / 包</th>
+                    <th>状态</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="flow-body"></tbody>
+              </table>
+              <div class="analysis-empty compact" id="flow-empty" hidden>
+                <p class="empty-title">没有符合条件的连接</p>
+                <p class="empty-text">调整搜索关键词或类别筛选。</p>
+              </div>
+            </div>
+          </section>
+
+          <div class="analysis-notes" id="analysis-notes"></div>
+        </div>
+      </section>
+
+      <!-- ============================ 访客溯源 ============================ -->
+      <section class="view" id="view-visitors" data-view="visitors" hidden>
+        <section class="panel visitors-hero">
+          <div class="visitors-hero-main">
+            <div class="visitors-eyebrow">
+              <span class="visitors-spark" aria-hidden="true"></span>
+              访客溯源
+            </div>
+            <h2>谁在访问这台机器</h2>
+            <p id="visitors-summary">抓到的入站连接与导入的访问日志会汇到这里，画像全部在本机计算。</p>
+          </div>
+          <div class="visitors-metrics" id="visitors-metrics"></div>
+        </section>
+
+        <section class="panel visitors-panel">
+          <header class="panel-head">
+            <div><h2>访客列表</h2></div>
+            <div class="visitors-tools">
+              <select id="visitors-source" class="input" aria-label="按来源筛选">
+                <option value="">全部来源</option>
+                <option value="capture">抓包</option>
+                <option value="log">访问日志</option>
+              </select>
+              <select id="visitors-risk" class="input" aria-label="按风险筛选">
+                <option value="">全部风险</option>
+                <option value="high">高危</option>
+                <option value="medium">可疑</option>
+                <option value="low">普通</option>
+              </select>
+              <select id="visitors-sort" class="input" aria-label="排序方式">
+                <option value="recent">最近活动</option>
+                <option value="risk">风险优先</option>
+                <option value="connections">连接数</option>
+                <option value="bytes">流量</option>
+              </select>
+              <button class="btn small" id="visitors-lookup" type="button">反查选中</button>
+              <button class="btn ghost small" id="visitors-lookup-all" type="button">反查待查</button>
+            </div>
+          </header>
+          <div class="table-wrap">
+            <table class="visitor-table">
+              <colgroup>
+                <col class="col-time">
+                <col class="col-target">
+                <col class="col-category">
+                <col class="col-proc">
+                <col class="col-proxy">
+                <col class="col-len">
+                <col class="col-summary">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">来源 IP</th>
+                  <th scope="col">归属</th>
+                  <th scope="col">类型</th>
+                  <th scope="col">风险</th>
+                  <th scope="col">行为摘要</th>
+                  <th scope="col" class="right">连接 / 字节</th>
+                  <th scope="col">最近活动</th>
+                </tr>
+              </thead>
+              <tbody id="visitors-body"></tbody>
+            </table>
+            <div class="empty" id="visitors-empty">
+              <div class="empty-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <path d="M4 26c0-4.4 3.6-7.4 8-7.4s8 3 8 7.4"></path>
+                  <path d="M21 9.5a4 4 0 0 1 0 7"></path>
+                </svg>
+              </div>
+              <p class="empty-title">还没有访客记录</p>
+              <p class="empty-text">抓到入站连接后会自动出现；也可以导入 Web 访问日志。</p>
+            </div>
+          </div>
+          <p class="table-foot" id="visitors-foot">访客画像在本机计算，不产生任何外部请求。</p>
+        </section>
+
+        <section class="panel visitors-panel cluster-panel" aria-labelledby="cluster-title">
+          <header class="panel-head">
+            <div>
+              <h2 id="cluster-title">跨访客关联</h2>
+              <p class="panel-sub">把可能来自同一客户端的一组 IP 串起来看</p>
+            </div>
+            <span class="panel-count" id="cluster-count">0 个关联组</span>
+          </header>
+          <p class="tiny cluster-note">关联依据强弱依次是 TLS 指纹 &gt; 机械节奏 &gt; 解析域名 &gt; User-Agent &gt; ASN；ASN 只说明同机房，不等于同一个人；共享域名也可能是 CDN 或虚拟主机。</p>
+          <div class="table-wrap">
+            <table class="cluster-table">
+              <colgroup>
+                <col class="col-target">
+                <col class="col-len">
+                <col class="col-len">
+                <col class="col-summary">
+                <col class="col-target">
+                <col class="col-category">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">关联依据</th>
+                  <th scope="col">置信度</th>
+                  <th scope="col">成员数</th>
+                  <th scope="col">成员 IP</th>
+                  <th scope="col">涉及域名</th>
+                  <th scope="col">标记</th>
+                </tr>
+              </thead>
+              <tbody id="cluster-body"></tbody>
+            </table>
+            <div class="empty" id="cluster-empty">
+              <div class="empty-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="9" cy="11" r="4"></circle>
+                  <circle cx="23" cy="11" r="4"></circle>
+                  <circle cx="16" cy="23" r="4"></circle>
+                  <path d="M12 13.5 14.5 20M20 13.5 17.5 20"></path>
+                </svg>
+              </div>
+              <p class="empty-title">还没有关联组</p>
+              <p class="empty-text">至少需要两个 IP 共享同一特征才会成组；访客越多、特征越全，越容易看出哪些 IP 可能来自同一客户端。</p>
+            </div>
+          </div>
+          <p class="table-foot" id="cluster-foot">关联只用本机已采集到的特征，不产生任何外部请求。</p>
+        </section>
+
+        <section class="panel visitors-panel dns-panel" aria-labelledby="dns-title">
+          <header class="panel-head">
+            <div>
+              <h2 id="dns-title">解析历史</h2>
+              <p class="panel-sub">本机抓包时看到的 DNS 解析 —— 只覆盖这台机器，不发任何外部请求</p>
+            </div>
+            <span class="panel-count" id="dns-count">0 个域名</span>
+          </header>
+          <div class="table-wrap">
+            <table class="dns-table">
+              <colgroup>
+                <col class="col-target">
+                <col class="col-summary">
+                <col class="col-len">
+                <col class="col-time">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">域名</th>
+                  <th scope="col">解析到的 IP</th>
+                  <th scope="col">IP 数量</th>
+                  <th scope="col">最后出现</th>
+                </tr>
+              </thead>
+              <tbody id="dns-body"></tbody>
+            </table>
+            <div class="empty" id="dns-empty">
+              <div class="empty-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="16" cy="16" r="11"></circle>
+                  <path d="M5 16h22"></path>
+                  <path d="M16 5c3 3.2 3 18.8 0 22M16 5c-3 3.2-3 18.8 0 22"></path>
+                </svg>
+              </div>
+              <p class="empty-title">还没有抓到 DNS 解析记录</p>
+              <p class="empty-text">抓包时看到 DNS 应答就会自动记在这里；只覆盖这台机器，不发任何外部请求。</p>
+            </div>
+          </div>
+          <p class="table-foot" id="dns-foot">解析历史只来自本机抓到的 DNS 应答，不产生任何外部请求。</p>
+        </section>
+
+        <div class="visitors-grid">
+          <section class="panel visitors-panel">
+            <header class="panel-head">
+              <div><h2>归属查询</h2></div>
+              <span class="panel-count" id="attribution-quota">—</span>
+            </header>
+            <div class="attribution-config" id="attribution-config"></div>
+            <div class="attribution-keys">
+              <label class="field field-grow">
+                <span class="field-label">ipapi.is API Key（可选）</span>
+                <input id="attribution-key" class="input mono" type="password" spellcheck="false"
+                       placeholder="未配置则只能查到归属与地理" autocomplete="off">
+              </label>
+              <button class="btn small" id="attribution-save" type="button">保存</button>
+            </div>
+            <p class="tiny">Key 只保存在本机文件里，不会经接口返回。没有 Key 时拿不到机房 / VPN / Tor 判定。</p>
+          </section>
+
+          <section class="panel visitors-panel">
+            <header class="panel-head">
+              <div><h2>导入访问日志</h2></div>
+            </header>
+            <div class="weblog-import">
+              <label class="field field-grow">
+                <span class="field-label">日志文件路径</span>
+                <input id="weblog-path" class="input mono" type="text" spellcheck="false"
+                       placeholder="C:\inetpub\logs\LogFiles\W3SVC1\u_ex*.log" autocomplete="off">
+              </label>
+              <label class="field field-small">
+                <span class="field-label">格式</span>
+                <select id="weblog-format" class="input">
+                  <option value="auto">自动识别</option>
+                  <option value="nginx_combined">nginx combined</option>
+                  <option value="apache_common">apache common</option>
+                  <option value="iis_w3c">IIS W3C</option>
+                  <option value="nginx_json">nginx JSON</option>
+                </select>
+              </label>
+              <button class="btn small" id="weblog-import-btn" type="button">导入</button>
+            </div>
+            <p class="tiny" id="weblog-result">支持 nginx / Apache / IIS W3C / nginx JSON。只读本地文件，不接受网络地址。</p>
+          </section>
+        </div>
+      </section>
+
+      <!-- ============================ 防护 ============================ -->
+      <section class="view" id="view-guard" data-view="guard" hidden>
+        <section class="panel guard-hero">
+          <div class="guard-hero-main">
+            <div class="guard-eyebrow">
+              <span class="guard-spark" aria-hidden="true"></span>
+              代理合规防护
+            </div>
+            <h2>拦截绕过代理的出口流量</h2>
+            <p id="guard-summary">正在读取防护策略…</p>
+          </div>
+          <div class="guard-hero-stats" id="guard-stats"></div>
+        </section>
+
+        <div class="guard-grid">
+          <section class="panel guard-panel">
+            <header class="panel-head">
+              <div><h2>防护策略</h2></div>
+              <button class="btn primary small" id="guard-save" type="button">保存策略</button>
+            </header>
+
+            <div class="guard-switches">
+              <label class="switch-field">
+                <input type="checkbox" id="guard-enabled" checked>
+                <span class="switch"></span>
+                <span class="switch-text"><b>启用检测</b><small>关闭后不再判定出口路径</small></span>
+              </label>
+              <label class="switch-field">
+                <input type="checkbox" id="guard-dry-run">
+                <span class="switch"></span>
+                <span class="switch-text"><b>演练模式</b><small>只记录，不改动系统</small></span>
+              </label>
+              <label class="field field-grow">
+                <span class="field-label">处理方式</span>
+                <select id="guard-mode" class="input">
+                  <option value="off">关闭</option>
+                  <option value="alert">仅告警</option>
+                  <option value="enforce" selected>强制截断</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="guard-egress">
+              <div class="guard-rules-head">
+                <span>代理出口</span>
+                <button class="btn ghost small" id="guard-import-proxy" type="button">读取系统代理</button>
+              </div>
+              <p class="tiny">填写代理的监听地址或服务器地址。流量目标命中这里即判定为经过代理；自检测（代理握手、可信代理进程）同时生效，两者并行。</p>
+              <div class="guard-egress-list" id="guard-egress-list"></div>
+              <div class="guard-manual-row">
+                <input id="guard-egress-input" class="input mono" type="text" spellcheck="false"
+                       placeholder="例如 127.0.0.1:7890" aria-label="代理出口地址">
+                <button class="btn ghost small" id="guard-egress-add" type="button">添加</button>
+              </div>
+            </div>
+
+            <div class="guard-rules-head">
+              <span>受限目标规则</span>
+              <span class="tiny" id="guard-rules-count"></span>
+            </div>
+            <div class="guard-rules" id="guard-rules"></div>
+          </section>
+
+          <section class="panel guard-panel">
+            <header class="panel-head">
+              <div><h2>截断能力</h2></div>
+              <button class="btn ghost small" id="guard-rollback" type="button">回滚全部</button>
+            </header>
+            <div class="guard-enforcers" id="guard-enforcers"></div>
+
+            <div class="guard-manual">
+              <div class="guard-rules-head"><span>手动阻断目标 IP</span></div>
+              <div class="guard-manual-row">
+                <input id="guard-block-ip" class="input mono" type="text" spellcheck="false"
+                       placeholder="例如 104.18.32.7" aria-label="要阻断的目标 IP">
+                <button class="btn danger small" id="guard-block" type="button">阻断</button>
+              </div>
+              <p class="tiny" id="guard-block-note">防火墙阻断需要管理员权限，并会对本机所有进程生效。</p>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel guard-panel">
+          <header class="panel-head">
+            <div><h2>越界事件</h2></div>
+            <span class="panel-count" id="guard-violations-count">0 条</span>
+          </header>
+          <div class="table-wrap">
+            <table class="violation-table">
+              <colgroup>
+                <col class="col-time">
+                <col class="col-target">
+                <col class="col-proc">
+                <col class="col-route">
+                <col class="col-action">
+                <col class="col-detail">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>目标</th>
+                  <th>进程</th>
+                  <th>路由判定</th>
+                  <th>处理</th>
+                  <th>说明</th>
+                </tr>
+              </thead>
+              <tbody id="guard-violations"></tbody>
+            </table>
+            <div class="empty" id="guard-empty">
+              <div class="empty-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 2.2 3.6 4.6v4.2c0 3.4 2.2 6 5.4 7.4 3.2-1.4 5.4-4 5.4-7.4V4.6z"></path>
+                  <path d="m6.8 8.8 1.6 1.6 3.2-3.4"></path>
+                </svg>
+              </div>
+              <p class="empty-title">暂无越界事件</p>
+              <p class="empty-text">检测到绕过代理的出口流量时会记录在这里。</p>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ============================ 阻断与告警 ============================ -->
+      <section class="view" id="view-defense" data-view="defense" hidden>
+        <section class="panel defense-panel hosts-panel">
+          <header class="panel-head">
+            <div>
+              <h2>域名级阻断</h2>
+              <p class="panel-sub">把域名写进 hosts 的受管区块，让它解析到指定地址</p>
+            </div>
+            <span class="panel-count" id="hosts-count">0 条</span>
+          </header>
+
+          <div class="hosts-status" id="hosts-status">
+            <div class="hosts-status-row">
+              <span class="hosts-status-label">hosts 文件</span>
+              <code class="mono hosts-status-path" id="hosts-path">—</code>
+            </div>
+            <div class="hosts-status-row">
+              <span class="hosts-status-label">受管条目</span>
+              <b id="hosts-total">0</b>
+            </div>
+            <div class="hosts-status-row">
+              <span class="hosts-status-label">写入权限</span>
+              <span class="tag" id="hosts-admin">检测中</span>
+            </div>
+          </div>
+          <p class="tiny" id="hosts-detail">正在读取 hosts 状态…</p>
+          <p class="tiny hosts-warning" id="hosts-warning" hidden></p>
+
+          <div class="hosts-form">
+            <label class="field field-grow">
+              <span class="field-label">域名（多个用逗号、空格或换行分隔）</span>
+              <textarea id="hosts-domains" class="input mono hosts-textarea" rows="2" spellcheck="false"
+                        placeholder="ads.example.com&#10;tracker.example.net"></textarea>
+            </label>
+            <label class="field field-small">
+              <span class="field-label">解析到</span>
+              <input id="hosts-address" class="input mono" type="text" value="0.0.0.0" spellcheck="false">
+            </label>
+            <label class="field field-grow">
+              <span class="field-label">备注</span>
+              <input id="hosts-note" class="input" type="text" placeholder="例如：广告 / 追踪">
+            </label>
+          </div>
+
+          <div class="actions-row hosts-actions">
+            <label class="check-field">
+              <input type="checkbox" id="hosts-dry-run">
+              <span>演练模式（只记录不写文件）</span>
+            </label>
+            <button id="hosts-block" class="btn primary" type="button">阻断</button>
+            <button id="hosts-unblock" class="btn" type="button">解除</button>
+            <button id="hosts-clear" class="btn danger" type="button">清空全部</button>
+          </div>
+
+          <p class="tiny hosts-notice">hosts 是全机生效的，改动会影响本机所有程序；本工具只管理带标记的受管区块，不会动你自己写的条目。</p>
+
+          <div class="table-wrap">
+            <table class="hosts-table">
+              <colgroup>
+                <col class="col-target">
+                <col class="col-target">
+                <col class="col-target">
+                <col class="col-time">
+                <col class="col-action">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>域名</th>
+                  <th>解析目标</th>
+                  <th>备注</th>
+                  <th>添加时间</th>
+                  <th class="right">操作</th>
+                </tr>
+              </thead>
+              <tbody id="hosts-body"></tbody>
+            </table>
+            <div class="empty" id="hosts-empty">
+              <div class="empty-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 9h22M5 16h22M5 23h22"></path>
+                  <circle cx="10" cy="9" r="2.4"></circle>
+                  <circle cx="20" cy="16" r="2.4"></circle>
+                  <circle cx="13" cy="23" r="2.4"></circle>
+                </svg>
+              </div>
+              <p class="empty-title">还没有受管条目</p>
+              <p class="empty-text">在上方填写域名并点「阻断」，条目会写进 hosts 的受管区块。</p>
+            </div>
+          </div>
+          <p class="table-foot" id="hosts-foot">只管理本工具写入的受管区块。</p>
+        </section>
+
+        <section class="panel defense-panel alert-panel">
+          <header class="panel-head">
+            <div>
+              <h2>告警推送</h2>
+              <p class="panel-sub">把安全事件送到 webhook、文件或终端</p>
+            </div>
+            <span class="panel-count" id="alert-stats-count">0 已发送</span>
+          </header>
+
+          <div class="alert-switches">
+            <label class="switch-field">
+              <input type="checkbox" id="alert-enabled">
+              <span class="switch"></span>
+              <span class="switch-text"><b>启用告警推送</b><small>关闭后不再向任何渠道投递</small></span>
+            </label>
+            <label class="field field-small">
+              <span class="field-label">去重窗口（秒）</span>
+              <input id="alert-dedup" class="input" type="number" min="0" step="1" value="60">
+            </label>
+          </div>
+
+          <div class="alert-rules-head">
+            <span>推送哪些事件</span>
+            <span class="tiny">同类事件在去重窗口内只推一次</span>
+          </div>
+          <div class="alert-rules">
+            <label class="check-field">
+              <input type="checkbox" id="alert-rule-guard">
+              <span>绕过代理</span>
+            </label>
+            <label class="check-field">
+              <input type="checkbox" id="alert-rule-visitor">
+              <span>访客拉黑</span>
+            </label>
+            <label class="check-field">
+              <input type="checkbox" id="alert-rule-cluster">
+              <span>关联攻击组</span>
+            </label>
+            <label class="check-field">
+              <input type="checkbox" id="alert-rule-hosts">
+              <span>域名阻断</span>
+            </label>
+            <label class="check-field">
+              <input type="checkbox" id="alert-rule-system">
+              <span>系统事件</span>
+            </label>
+          </div>
+
+          <div class="alert-channels-head">
+            <span>推送渠道</span>
+            <button class="btn ghost small" id="alert-channel-cancel" type="button" hidden>取消编辑</button>
+          </div>
+          <div class="alert-channels" id="alert-channels"></div>
+          <p class="tiny alert-channel-note">服务端只回传打码后的 webhook 地址，原地址读不回来；改动渠道列表前，需要在「修改」里把地址重新填写一次。</p>
+
+          <div class="alert-channel-form" id="alert-channel-form">
+            <label class="field field-small">
+              <span class="field-label">类型</span>
+              <select id="alert-channel-type" class="input">
+                <option value="webhook">Webhook</option>
+                <option value="file">本地文件</option>
+                <option value="console">终端输出</option>
+              </select>
+            </label>
+            <label class="field field-grow">
+              <span class="field-label">名称</span>
+              <input id="alert-channel-name" class="input" type="text" placeholder="例如：钉钉">
+            </label>
+            <label class="field field-grow alert-field-webhook">
+              <span class="field-label">Webhook 地址</span>
+              <input id="alert-channel-url" class="input mono" type="text" spellcheck="false"
+                     placeholder="https://oapi.dingtalk.com/robot/send?access_token=…" autocomplete="off">
+            </label>
+            <label class="field field-small alert-field-webhook">
+              <span class="field-label">超时（秒）</span>
+              <input id="alert-channel-timeout" class="input" type="number" min="1" step="1" value="8">
+            </label>
+            <label class="field field-grow alert-field-file">
+              <span class="field-label">文件路径</span>
+              <input id="alert-channel-path" class="input mono" type="text" spellcheck="false"
+                     placeholder="logs/alerts.jsonl" autocomplete="off">
+            </label>
+            <button class="btn small" id="alert-channel-submit" type="button">添加渠道</button>
+          </div>
+
+          <div class="actions-row alert-actions">
+            <button class="btn primary" id="alert-save" type="button">保存配置</button>
+            <button class="btn" id="alert-test" type="button">发送测试告警</button>
+            <span class="tiny" id="alert-hint"></span>
+          </div>
+
+          <p class="tiny alert-notice">webhook 地址里通常带密钥，只保存在本机 <code>config/alerts.json</code>，界面只显示打码后的地址。</p>
+
+          <div class="table-wrap alert-history-wrap">
+            <table class="alert-history-table">
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>级别</th>
+                  <th>标题</th>
+                  <th>来源</th>
+                  <th>状态</th>
+                  <th>失败原因</th>
+                </tr>
+              </thead>
+              <tbody id="alert-history"></tbody>
+            </table>
+            <div class="empty" id="alert-history-empty">
+              <div class="empty-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 21h4l2-7 3 12 3-16 2 11h4"></path>
+                </svg>
+              </div>
+              <p class="empty-title">还没有投递记录</p>
+              <p class="empty-text">触发安全事件或点「发送测试告警」后会显示在这里。</p>
+            </div>
+          </div>
+        </section>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- ============================ 详情抽屉 ============================ -->
+<div class="drawer-mask" id="drawer-mask" hidden></div>
+<aside class="drawer" id="drawer" hidden aria-modal="true" role="dialog" aria-labelledby="drawer-title">
+  <header class="drawer-head">
+    <div>
+      <h2 id="drawer-title">数据包详情</h2>
+      <p class="drawer-sub" id="drawer-subtitle"></p>
+    </div>
+    <div class="drawer-nav">
+      <button class="icon-btn" id="detail-prev" type="button" aria-label="上一个数据包">‹</button>
+      <button class="icon-btn" id="detail-next" type="button" aria-label="下一个数据包">›</button>
+      <button class="icon-btn" id="drawer-close" type="button" aria-label="关闭详情">×</button>
+    </div>
+  </header>
+  <div class="drawer-body">
+    <p class="detail-summary" id="detail-summary"></p>
+    <div class="detail-actions" id="detail-actions"></div>
+    <button class="btn ghost small detail-flow-btn" id="detail-flow" type="button" hidden>
+      查看同一条连接的其它数据包
+    </button>
+    <section class="detail-block">
+      <h3>连接字段</h3>
+      <dl class="detail-fields" id="detail-fields"></dl>
+    </section>
+    <section class="detail-block" id="detail-extra"></section>
+    <section class="detail-block">
+      <h3 id="text-preview-title">文本预览</h3>
+      <pre class="text-preview" id="text-preview"></pre>
+    </section>
+    <section class="detail-block">
+      <h3>十六进制</h3>
+      <pre class="hex" id="hex"></pre>
+      <p class="tiny" id="hex-note"></p>
+    </section>
+  </div>
+</aside>
+
+<!-- ============================ 访客详情抽屉 ============================ -->
+<div class="drawer-mask" id="visitor-mask" hidden></div>
+<aside class="drawer" id="visitor-drawer" hidden aria-modal="true" role="dialog" aria-labelledby="visitor-drawer-title">
+  <header class="drawer-head">
+    <div>
+      <h2 id="visitor-drawer-title">访客详情</h2>
+      <p class="drawer-sub" id="visitor-drawer-sub"></p>
+    </div>
+    <div class="drawer-nav">
+      <button class="icon-btn" id="visitor-drawer-close" type="button" aria-label="关闭详情">×</button>
+    </div>
+  </header>
+  <div class="drawer-body" id="visitor-drawer-body"></div>
+</aside>
+
+<!-- ============================ 退出确认 ============================ -->
+<div class="quit-overlay" id="quit-overlay" hidden>
+  <div class="quit-card">
+    <h2>退出本地流量分析</h2>
+    <p>抓包会停止，本地服务会关闭。</p>
+    <div class="quit-actions">
+      <button class="btn ghost" id="quit-close-window" type="button">取消</button>
+      <button class="btn danger" id="btn-quit-confirm" type="button">确认退出</button>
+    </div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>
