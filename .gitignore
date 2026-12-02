@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+
+# 被管的工具本体：各自是独立仓库，不纳入控制台的版本管理
+tools/
+
+# 运行时产物
+data/
+logs/
+*.log
+
+# 控制台自身
+.DS_Store

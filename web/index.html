@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="app-token" content="{{APP_TOKEN}}">
+<meta name="app-base" content="{{APP_BASE}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SomeTools · 总控制台</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-mark"><span>ST</span></div>
+      <div class="brand-text">
+        <strong>SomeTools</strong>
+        <em>总控制台</em>
+      </div>
+    </div>
+
+    <div class="side-label">筛选</div>
+    <nav class="nav" id="nav">
+      <button class="nav-item is-active" data-filter="all">
+        <span>全部工具</span><b id="countAll">0</b>
+      </button>
+      <button class="nav-item" data-filter="running">
+        <span>运行中</span><b id="countRunning">0</b>
+      </button>
+      <button class="nav-item" data-filter="stopped">
+        <span>已停止</span><b id="countStopped">0</b>
+      </button>
+    </nav>
+
+    <div class="side-label">总控</div>
+    <div class="side-bulk">
+      <button class="bulk bulk-start" id="btnStartAll">
+        <span class="bulk-dot"></span>全部启动
+      </button>
+      <button class="bulk bulk-stop" id="btnStopAll">
+        <span class="bulk-dot"></span>全部停止
+      </button>
+    </div>
+
+    <div class="side-foot">
+      <div class="kv"><span>主机</span><b id="sysHost">—</b></div>
+      <div class="kv"><span>控制台端口</span><b id="sysPort">—</b></div>
+      <div class="kv"><span>已运行</span><b id="sysUptime">—</b></div>
+      <label class="switchline">
+        <span>开机自启</span>
+        <input type="checkbox" id="switchAutostart">
+        <i class="sw"></i>
+      </label>
+      <button class="quit" id="btnQuit">退出控制台（工具继续运行）</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="titles">
+        <h1>工具开关</h1>
+        <p id="topSub">正在读取工具清单…</p>
+      </div>
+      <div class="tools">
+        <div class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          <input id="search" type="search" placeholder="搜索名称 / 标签" autocomplete="off">
+        </div>
+        <button class="btn" id="btnRefresh" title="立即刷新状态">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg>
+          刷新
+        </button>
+        <button class="btn btn-primary" id="btnAdd">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          添加工具
+        </button>
+      </div>
+    </header>
+
+    <section class="grid" id="grid" aria-live="polite"></section>
+
+    <div class="empty" id="empty" hidden>
+      <div class="empty-mark">∅</div>
+      <p id="emptyText">还没有工具</p>
+      <button class="btn btn-primary" id="emptyAdd">添加第一个工具</button>
+    </div>
+  </main>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<aside class="drawer" id="drawer" hidden>
+  <header class="drawer-head">
+    <div>
+      <strong id="drawerTitle">运行日志</strong>
+      <span id="drawerPath" class="drawer-path"></span>
+    </div>
+    <div class="drawer-actions">
+      <label class="follow"><input type="checkbox" id="logFollow" checked>自动跟随</label>
+      <button class="icon-btn" id="logClose" title="关闭">✕</button>
+    </div>
+  </header>
+  <pre class="log" id="logBody"></pre>
+</aside>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-card">
+    <header class="modal-head">
+      <strong id="modalTitle">编辑工具</strong>
+      <button class="icon-btn" id="modalClose" title="关闭">✕</button>
+    </header>
+    <div class="modal-body">
+      <div class="form-row two">
+        <label class="field">
+          <span>名称</span>
+          <input id="fName" placeholder="例如：本地流量分析">
+        </label>
+        <label class="field">
+          <span>标签（逗号分隔）</span>
+          <input id="fTags" placeholder="网络, 安全">
+        </label>
+      </div>
+      <label class="field">
+        <span>一句话说明</span>
+        <input id="fSummary" placeholder="抓包 · 流重组 · 访客溯源">
+      </label>
+      <label class="field">
+        <span>工作目录</span>
+        <div class="input-row">
+          <input id="fDir" placeholder="F:/Project/YourTool">
+          <button class="btn" id="btnPick">选择…</button>
+          <button class="btn" id="btnGuess">自动识别</button>
+        </div>
+      </label>
+      <div class="form-row two">
+        <label class="field">
+          <span>启动程序（相对目录或绝对路径）</span>
+          <input id="fExe" placeholder=".venv/Scripts/python.exe 或 dist/App.exe">
+        </label>
+        <label class="field">
+          <span>启动参数</span>
+          <input id="fArgs" placeholder="run_desktop.py --port 8765">
+        </label>
+      </div>
+      <div class="form-row three">
+        <label class="field">
+          <span>端口（没有就留空）</span>
+          <input id="fPort" inputmode="numeric" placeholder="8765">
+        </label>
+        <label class="field">
+          <span>打开地址</span>
+          <input id="fOpen" placeholder="http://127.0.0.1:8765/">
+        </label>
+        <label class="field">
+          <span>停止方式</span>
+          <select id="fStop">
+            <option value="quit">调用退出接口（最优雅）</option>
+            <option value="close">关闭窗口</option>
+            <option value="kill">强制结束进程</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-row two">
+        <label class="field">
+          <span>健康检查地址（可选）</span>
+          <input id="fHealth" placeholder="http://127.0.0.1:8765/api/status">
+        </label>
+        <label class="field">
+          <span>启动等待（秒）</span>
+          <input id="fReady" inputmode="numeric" placeholder="15">
+        </label>
+      </div>
+      <div class="form-row checks">
+        <label class="check"><input type="checkbox" id="fAuto"> 随控制台启动</label>
+        <label class="check"><input type="checkbox" id="fEnabled" checked> 参与「全部启动 / 全部停止」</label>
+      </div>
+      <p class="hint" id="modalHint" hidden></p>
+    </div>
+    <footer class="modal-foot">
+      <button class="btn btn-danger" id="btnDelete" hidden>删除</button>
+      <span class="grow"></span>
+      <button class="btn" id="btnCancel">取消</button>
+      <button class="btn btn-primary" id="btnSave">保存</button>
+    </footer>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

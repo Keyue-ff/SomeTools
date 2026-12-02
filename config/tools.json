@@ -1,0 +1,199 @@
+{
+  "version": 1,
+  "console": {
+    "port": 7788,
+    "host": "127.0.0.1",
+    "openBrowser": true
+  },
+  "tools": [
+    {
+      "id": "local-traffic-analyse",
+      "name": "本地流量分析",
+      "summary": "抓包 · TCP 流重组 · 访客溯源 · 代理合规防护",
+      "kind": "web",
+      "dir": "F:/Project/SomeTools/tools/LocalTrafficAnalyse",
+      "command": [
+        ".venv/Scripts/python.exe",
+        "run_desktop.py",
+        "--port",
+        "8765"
+      ],
+      "open": "http://127.0.0.1:8765/",
+      "port": 8765,
+      "health": "http://127.0.0.1:8765/api/status",
+      "detect": {
+        "path": "F:/Project/SomeTools/tools/LocalTrafficAnalyse",
+        "image": [],
+        "cmdline": ""
+      },
+      "stop": {
+        "mode": "quit",
+        "endpoint": "/api/quit",
+        "meta": "app-token",
+        "timeout": 10
+      },
+      "readyTimeout": 25,
+      "tags": [
+        "网络",
+        "安全"
+      ],
+      "color": "indigo",
+      "enabled": true,
+      "autoStart": false,
+      "order": 0
+    },
+    {
+      "id": "watch-progress",
+      "name": "WatchProgress",
+      "summary": "轻量进程 / 服务 / 端口管理器，常驻约 20 MB",
+      "kind": "app",
+      "dir": "F:/Project/SomeTools/tools/WatchProgress",
+      "command": [
+        "dist/WatchProgress.exe"
+      ],
+      "open": "",
+      "port": null,
+      "health": "",
+      "detect": {
+        "path": "F:/Project/SomeTools/tools/WatchProgress",
+        "image": [],
+        "cmdline": ""
+      },
+      "stop": {
+        "mode": "close",
+        "endpoint": "/api/quit",
+        "meta": "app-token",
+        "timeout": 6
+      },
+      "readyTimeout": 8,
+      "tags": [
+        "系统",
+        "进程"
+      ],
+      "color": "teal",
+      "enabled": true,
+      "autoStart": false,
+      "order": 1
+    },
+    {
+      "id": "file-sweep",
+      "name": "文件清扫",
+      "summary": "特征/全量扫描缓存与临时文件，确认后进回收站",
+      "kind": "web",
+      "dir": "F:/Project/SomeTools/tools/FileSweep",
+      "command": [
+        "python",
+        "sweep.py",
+        "--no-browser",
+        "--port",
+        "8890"
+      ],
+      "open": "http://127.0.0.1:8890/",
+      "port": 8890,
+      "health": "http://127.0.0.1:8890/api/status",
+      "detect": {
+        "path": "",
+        "image": [
+          "python.exe",
+          "pythonw.exe"
+        ],
+        "cmdline": "sweep.py"
+      },
+      "stop": {
+        "mode": "quit",
+        "endpoint": "/api/quit",
+        "meta": "app-token",
+        "timeout": 10
+      },
+      "readyTimeout": 12,
+      "tags": [
+        "清理",
+        "磁盘"
+      ],
+      "color": "cyan",
+      "enabled": true,
+      "autoStart": false,
+      "order": 2
+    },
+    {
+      "id": "space-map",
+      "name": "空间地图",
+      "summary": "树形图看磁盘占用，点方块逐层下钻",
+      "kind": "web",
+      "dir": "F:/Project/SomeTools/tools/SpaceMap",
+      "command": [
+        "python",
+        "spacemap.py",
+        "--no-browser",
+        "--port",
+        "8900"
+      ],
+      "open": "http://127.0.0.1:8900/",
+      "port": 8900,
+      "health": "http://127.0.0.1:8900/api/status",
+      "detect": {
+        "path": "",
+        "image": [
+          "python.exe",
+          "pythonw.exe"
+        ],
+        "cmdline": "spacemap.py"
+      },
+      "stop": {
+        "mode": "quit",
+        "endpoint": "/api/quit",
+        "meta": "app-token",
+        "timeout": 10
+      },
+      "readyTimeout": 10,
+      "tags": [
+        "磁盘",
+        "可视化"
+      ],
+      "color": "violet",
+      "enabled": true,
+      "autoStart": false,
+      "order": 3
+    },
+    {
+      "id": "dev-doctor",
+      "name": "环境体检",
+      "summary": "解释器/venv/代理/Git/PATH 漂移诊断，只查不改",
+      "kind": "web",
+      "dir": "F:/Project/SomeTools/tools/DevDoctor",
+      "command": [
+        "python",
+        "doctor.py",
+        "--no-browser",
+        "--port",
+        "8910"
+      ],
+      "open": "http://127.0.0.1:8910/",
+      "port": 8910,
+      "health": "http://127.0.0.1:8910/api/status",
+      "detect": {
+        "path": "",
+        "image": [
+          "python.exe",
+          "pythonw.exe"
+        ],
+        "cmdline": "doctor.py"
+      },
+      "stop": {
+        "mode": "quit",
+        "endpoint": "/api/quit",
+        "meta": "app-token",
+        "timeout": 10
+      },
+      "readyTimeout": 10,
+      "tags": [
+        "开发",
+        "诊断"
+      ],
+      "color": "amber",
+      "enabled": true,
+      "autoStart": false,
+      "order": 4
+    }
+  ]
+}

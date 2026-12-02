@@ -1,0 +1,172 @@
+# SomeTools · 总控制台
+
+把散落在 `F:\Project` 下的自建工具收进一个面板，一键启动 / 停止 / 看状态 / 翻日志。
+控制台本身零依赖（只要 Python 3.10+），工具是「声明」进 `config/tools.json` 的——
+以后再加十个工具，也只是往清单里加十条记录，不用改一行控制台代码。
+
+目前接入（都放在 `tools/` 下，各自仍是独立的 git 仓库）：
+
+| 工具 | 目录 | 启动方式 |
+|---|---|---|
+| 本地流量分析 | `tools\LocalTrafficAnalyse` | `.venv\Scripts\python.exe run_desktop.py --port 8765` |
+| WatchProgress | `tools\WatchProgress` | `dist\WatchProgress.exe` |
+| 文件清扫 | `tools\FileSweep` | `python sweep.py --no-browser --port 8890` |
+| 空间地图 | `tools\SpaceMap` | `python spacemap.py --no-browser --port 8900` |
+| 环境体检 | `tools\DevDoctor` | `python doctor.py --no-browser --port 8910` |
+
+---
+
+## 快速开始
+
+```bat
+start.bat
+```
+
+双击即可：起服务 → 打开浏览器 → 停在 `http://127.0.0.1:7788/`。
+关掉命令行窗口或按 `Ctrl+C` 退出控制台，**已经启动的工具会继续在后台运行**（这是特性，不是漏洞）。
+
+想彻底关掉控制台又找不到窗口：
+
+```bat
+stop.bat
+```
+
+命令行参数：
+
+```bat
+python console.py --port 7799        # 换端口
+python console.py --no-browser       # 只起服务（开机自启用这个）
+python console.py --force            # 忽略已存在的实例，强行再起一个
+```
+
+---
+
+## 界面
+
+- **卡片总览**：每个工具一张卡，实时显示运行状态、PID、端口、运行时长、内存
+- **开关**：卡片右上角拨一下就能启停，不用去翻目录找 bat
+- **全部启动 / 全部停止**：左侧总控，只作用于勾了「参与总控」的工具
+- **日志**：抽屉里实时跟随 stdout/stderr，日志落在 `logs/<id>.log`
+- **设置**：改名称、目录、启动程序、参数、端口、停止方式，全部写回清单
+- **添加工具**：填目录后点「自动识别」，会猜出可执行文件 / Python 入口 / Node 脚本
+- **筛选与搜索**：按状态过滤，或按名称、标签、路径搜索
+- **开机自启**：左下角开关，写的是 `HKCU\...\Run`，随时可撤销
+
+状态每 2.5 秒刷新一次，页面切到后台就暂停轮询。
+
+---
+
+## 加一个新工具
+
+三种方式，效果一样。
+
+**1. 界面里加**：右上角「添加工具」→ 填目录 → 点「自动识别」→ 保存。
+
+**2. 改 `config/tools.json`**（重启控制台生效）：
+
+```json
+{
+  "id": "my-tool",
+  "name": "我的工具",
+  "summary": "一句话说明，显示在卡片上",
+  "kind": "web",
+  "dir": "F:/Project/MyTool",
+  "command": [".venv/Scripts/python.exe", "run.py", "--port", "9100"],
+  "open": "http://127.0.0.1:9100/",
+  "port": 9100,
+  "health": "http://127.0.0.1:9100/api/status",
+  "stop": { "mode": "quit", "endpoint": "/api/quit", "meta": "app-token" },
+  "readyTimeout": 15,
+  "tags": ["网络"],
+  "color": "teal",
+  "autoStart": false,
+  "enabled": true
+}
+```
+
+**3. 调接口**：`POST /api/tools`，字段同上。
+
+### 字段说明
+
+| 字段 | 说明 |
+|---|---|
+| `command` | 启动命令数组。第一项相对 `dir` 解析；`python.exe` 不存在时自动回退到系统 Python |
+| `dir` | 工作目录，也是默认的进程识别依据（可执行文件路径落在该目录内即认为是它） |
+| `port` | 有端口就填，用来兜住「从控制台外启动」的实例；没有留空 |
+| `open` | 卡片上「打开界面」的地址；留空则按钮变成「打开目录」 |
+| `health` | 健康检查 URL，有 HTTP 响应（含 401）即视为存活 |
+| `stop.mode` | `quit` 调退出接口 / `close` 关窗口（WM_CLOSE）/ `kill` 直接结束进程树 |
+| `stop.endpoint` `stop.meta` | 退出接口路径；`meta` 指定从页面 `<meta name="...">` 里取令牌 |
+| `readyTimeout` | 启动后最多等多久算「起来了」，慢工具（如抓包）调大 |
+| `enabled` | 是否参与「全部启动 / 全部停止」 |
+| `autoStart` | 控制台起来时是否顺带启动它 |
+
+---
+
+## 它是怎么判断「跑没跑」的
+
+三种信号叠加，谁命中算谁：
+
+1. **进程**：默认按 `dir` 匹配可执行文件路径，装了 `psutil` 还能按命令行/内存精确识别
+2. **端口**：TCP 连得上就说明在监听
+3. **HTTP**：健康接口有响应就算活着（401 也算，那是鉴权拦的，不是没起）
+
+所以哪怕你绕过控制台，自己双击 `start.bat` 把工具跑起来了，面板上也会显示「运行中 · 外部实例」，
+这时点停止一样能把它收掉（按端口/进程反查）。
+
+**停止是有优先级的**，能优雅就不硬来：
+
+```
+调用工具自己的退出接口  →  请求窗口关闭（WM_CLOSE）  →  结束进程树
+```
+
+本地流量分析走第一条（`POST /api/quit`，令牌从页面 meta 里现取），
+WatchProgress 走第二条（等同点窗口右上角的 ×），都不行才强杀。
+
+---
+
+## 安全边界
+
+控制台能启动任意命令，所以门关得比较紧：
+
+- 只绑 `127.0.0.1`，不监听外网
+- 页面令牌由服务端注入，所有 `/api` 请求都要带 `X-Auth-Token`；令牌每次启动随机生成
+- 校验 `Host` 与 `Origin`，挡掉 DNS 重绑定和跨站表单提交
+- 前端 CSP 只允许同源脚本，无 CDN、无内联脚本
+- 清单里的路径就是本机路径，没有联网上报
+
+---
+
+## 目录结构
+
+```
+SomeTools/
+├─ console.py            入口：起服务、开浏览器、单实例检测
+├─ core/
+│  ├─ manifest.py        清单读写与校验（config/tools.json）
+│  ├─ probe.py           进程快照 / 端口 / HTTP 探测、结束进程
+│  ├─ runner.py          启动、停止、重启、状态计算、日志落盘
+│  └─ server.py          REST API + 静态页面 + 安全校验
+├─ web/                  界面（原生 HTML/CSS/JS，无构建）
+├─ tools/                被管的工具本体，一个工具一个子目录
+│  ├─ LocalTrafficAnalyse/   含 .venv、config、.git
+│  ├─ WatchProgress/         含 src、dist、.git
+│  ├─ FileSweep/             文件清扫（缓存扫描 + 回收站清理）
+│  ├─ SpaceMap/              空间地图（树形图看磁盘占用）
+│  └─ DevDoctor/             环境体检（解释器/venv/代理/PATH 诊断）
+├─ config/tools.json     工具清单（可手改）
+├─ logs/<id>.log         每个工具的输出
+└─ data/state.json       控制台启动过的 PID 记录
+```
+
+`tools/` 里的每个子目录都是独立的 git 仓库，控制台不碰它们的代码，只负责启停。
+换句话说：删掉 `console.py`、`core/`、`web/`，这两个工具照样能按原来的方式单独运行。
+
+---
+
+## 已知限制
+
+- 只在 Windows 上验证过（进程识别、WM_CLOSE、注册表自启都依赖 Win32）
+- 不装 `psutil` 也能跑，但只能按进程名 + 端口识别，同名进程多时可能认错
+- 控制台自己不是服务，关掉就没有人守着；要常驻可以用「开机自启」或扔进任务计划程序
+- 工具的内存数是进程 RSS 之和，与任务管理器的「私有工作集」口径不同，会偏大
