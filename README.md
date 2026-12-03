@@ -13,6 +13,8 @@
 | 文件清扫 | `tools\FileSweep` | `python sweep.py --no-browser --port 8890` |
 | 空间地图 | `tools\SpaceMap` | `python spacemap.py --no-browser --port 8900` |
 | 环境体检 | `tools\DevDoctor` | `python doctor.py --no-browser --port 8910` |
+| 命令面板 | `tools\SnippetBox` | `python snippetbox.py --no-browser --port 8920` |
+| 下载归档 | `tools\DownloadSorter` | `python sorter.py --no-browser --port 8930` |
 
 ---
 
@@ -153,7 +155,9 @@ SomeTools/
 │  ├─ WatchProgress/         含 src、dist、.git
 │  ├─ FileSweep/             文件清扫（缓存扫描 + 回收站清理）
 │  ├─ SpaceMap/              空间地图（树形图看磁盘占用）
-│  └─ DevDoctor/             环境体检（解释器/venv/代理/PATH 诊断）
+│  ├─ DevDoctor/             环境体检（解释器/venv/代理/PATH 诊断）
+│  ├─ SnippetBox/            命令面板（常用命令卡片化）
+│  └─ DownloadSorter/        下载归档（按类型整理，可撤销）
 ├─ config/tools.json     工具清单（可手改）
 ├─ logs/<id>.log         每个工具的输出
 └─ data/state.json       控制台启动过的 PID 记录

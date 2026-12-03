@@ -194,6 +194,86 @@
       "enabled": true,
       "autoStart": false,
       "order": 4
+    },
+    {
+      "id": "snippet-box",
+      "name": "命令面板",
+      "summary": "常用命令做成卡片，绑定工作目录，一键执行并看输出",
+      "kind": "web",
+      "dir": "F:/Project/SomeTools/tools/SnippetBox",
+      "command": [
+        "python",
+        "snippetbox.py",
+        "--no-browser",
+        "--port",
+        "8920"
+      ],
+      "open": "http://127.0.0.1:8920/",
+      "port": 8920,
+      "health": "http://127.0.0.1:8920/api/status",
+      "detect": {
+        "path": "",
+        "image": [
+          "python.exe",
+          "pythonw.exe"
+        ],
+        "cmdline": "snippetbox.py"
+      },
+      "stop": {
+        "mode": "quit",
+        "endpoint": "/api/quit",
+        "meta": "app-token",
+        "timeout": 10
+      },
+      "readyTimeout": 10,
+      "tags": [
+        "效率",
+        "命令"
+      ],
+      "color": "lime",
+      "enabled": true,
+      "autoStart": false,
+      "order": 5
+    },
+    {
+      "id": "download-sorter",
+      "name": "下载归档",
+      "summary": "按类型整理下载夹，只移动不覆盖，可撤销",
+      "kind": "web",
+      "dir": "F:/Project/SomeTools/tools/DownloadSorter",
+      "command": [
+        "python",
+        "sorter.py",
+        "--no-browser",
+        "--port",
+        "8930"
+      ],
+      "open": "http://127.0.0.1:8930/",
+      "port": 8930,
+      "health": "http://127.0.0.1:8930/api/status",
+      "detect": {
+        "path": "",
+        "image": [
+          "python.exe",
+          "pythonw.exe"
+        ],
+        "cmdline": "sorter.py"
+      },
+      "stop": {
+        "mode": "quit",
+        "endpoint": "/api/quit",
+        "meta": "app-token",
+        "timeout": 10
+      },
+      "readyTimeout": 10,
+      "tags": [
+        "文件",
+        "整理"
+      ],
+      "color": "rose",
+      "enabled": true,
+      "autoStart": false,
+      "order": 6
     }
   ]
 }
