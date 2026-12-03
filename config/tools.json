@@ -200,6 +200,47 @@
       "autoStart": false,
       "order": 4,
       "origin": "builtin"
+    },
+    {
+      "id": "zombie-sweep",
+      "name": "僵尸扫描",
+      "summary": "找僵尸进程与卸载残留，确认后结束",
+      "kind": "web",
+      "dir": "tools/ZombieSweep",
+      "command": [
+        "python",
+        "zombiesweep.py",
+        "--no-browser",
+        "--port",
+        "8960"
+      ],
+      "open": "http://127.0.0.1:8960/",
+      "port": 8960,
+      "health": "http://127.0.0.1:8960/api/status",
+      "detect": {
+        "path": "",
+        "image": [
+          "python.exe",
+          "pythonw.exe"
+        ],
+        "cmdline": "zombiesweep.py"
+      },
+      "stop": {
+        "mode": "quit",
+        "endpoint": "/api/quit",
+        "meta": "app-token",
+        "timeout": 10
+      },
+      "readyTimeout": 10,
+      "tags": [
+        "系统",
+        "进程"
+      ],
+      "color": "rose",
+      "enabled": true,
+      "autoStart": false,
+      "order": 5,
+      "origin": "builtin"
     }
   ]
 }

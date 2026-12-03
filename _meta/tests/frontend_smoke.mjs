@@ -226,6 +226,7 @@ const TARGETS = [
   ['DevDoctor', path.join(ROOT, 'tools', 'DevDoctor', 'web')],
   ['SnippetBox', path.join(ROOT, 'tools', 'SnippetBox', 'web')],
   ['DiskMate', path.join(ROOT, 'tools', 'DiskMate', 'web')],
+  ['ZombieSweep', path.join(ROOT, 'tools', 'ZombieSweep', 'web')],
   ['控制台', path.join(ROOT, 'web')],
 ];
 

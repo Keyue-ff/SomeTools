@@ -17,8 +17,6 @@ import json
 import shutil
 import sys
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -28,9 +26,6 @@ sys.path.insert(0, str(ROOT / "_meta" / "tests"))
 from harness import Client, free_port, sandbox, tool_client   # noqa: E402
 
 TOOL = ROOT / "tools" / "DiskMate"
-
-# 本地回环要直连，不能走代理
-_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 failures: list[str] = []
 
@@ -47,20 +42,7 @@ def post(client: Client, path: str, payload: dict | None = None) -> dict:
     4xx 也是有效回答（服务端用 400 表达「你少带了 confirm」），不能当异常抛掉——
     恰恰是这些 400 才说明守卫生效了。
     """
-    data = json.dumps(payload or {}).encode("utf-8")
-    request = urllib.request.Request(
-        client.base + path, data=data, method="POST",
-        headers={"X-Auth-Token": client.token, "Content-Type": "application/json"},
-    )
-    try:
-        with _OPENER.open(request, timeout=60) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", "replace")
-        try:
-            return json.loads(body)
-        except json.JSONDecodeError:
-            return {"ok": False, "error": body}
+    return client.post_any(path, payload)
 
 
 def wait_scan(client: Client, path: str, timeout: float = 90.0) -> dict:

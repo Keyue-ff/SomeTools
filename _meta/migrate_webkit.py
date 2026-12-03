@@ -31,7 +31,7 @@ WEBKIT_CSS = META / "webkit.css"
 
 # 要参与迁移的工具。LocalTrafficAnalyse / WatchProgress 不在其中：
 # 它们是收纳进来的既有项目，界面风格跟工具箱不是一套，不动。
-TOOLS = ["DevDoctor", "DiskMate", "SnippetBox"]
+TOOLS = ["DevDoctor", "DiskMate", "SnippetBox", "ZombieSweep"]
 
 # 控制台自己也用 webkit.js（它的界面是自己一套设计，CSS 只借零件，不换配色）
 CONSOLE = ROOT
@@ -81,6 +81,7 @@ APP_NAMES = {
     "DevDoctor": "DevDoctor",
     "DiskMate": "DiskMate 磁盘管家",
     "SnippetBox": "SnippetBox",
+    "ZombieSweep": "ZombieSweep 僵尸扫描",
 }
 
 

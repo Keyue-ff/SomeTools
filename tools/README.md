@@ -13,6 +13,7 @@
 | 磁盘管家 | `DiskMate/` | `python diskmate.py` | 8950 | 纯标准库 | `sorter.json`（归档规则）、`quarantine/`（隔离区） |
 | 环境体检 | `DevDoctor/` | `python doctor.py` | 8910 | 纯标准库 | `config.json`（项目目录） |
 | 命令面板 | `SnippetBox/` | `python snippetbox.py` | 8920 | 纯标准库 | `snippets.json`（命令卡片） |
+| 僵尸扫描 | `ZombieSweep/` | `python zombiesweep.py` | 8960 | 纯标准库（psutil 可选） | 无（结果在内存） |
 
 > 磁盘管家是四个工具合并成的：空间图（原 SpaceMap）、清扫（原 FileSweep）、
 > 重复文件（原 DupFinder）、下载归档（原 DownloadSorter）。一个端口、一个进程、界面里一页四个标签。

@@ -93,21 +93,43 @@ class Client:
         self.base = base.rstrip("/")
         self.token = token
 
-    def _call(self, path: str, method: str, payload: dict | None) -> dict:
+    def _call(self, path: str, method: str, payload: dict | None,
+              raise_on_error: bool = True) -> dict:
         data = None
         headers = {"X-Auth-Token": self.token}
         if payload is not None:
             data = json.dumps(payload).encode("utf-8")
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
-        with _OPENER.open(request, timeout=20) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+        try:
+            with _OPENER.open(request, timeout=20) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if raise_on_error:
+                raise
+            body = exc.read().decode("utf-8", "replace")
+            try:
+                return json.loads(body)
+            except json.JSONDecodeError:
+                return {"ok": False, "error": body}
 
     def get(self, path: str) -> dict:
         return self._call(path, "GET", None)
 
+    def get_any(self, path: str) -> dict:
+        """GET 并拿回响应体，4xx 也照样拿。"""
+        return self._call(path, "GET", None, raise_on_error=False)
+
     def post(self, path: str, payload: dict | None = None) -> dict:
         return self._call(path, "POST", payload if payload is not None else {})
+
+    def post_any(self, path: str, payload: dict | None = None) -> dict:
+        """POST 并拿回响应体，**4xx 也照样拿**。
+
+        服务端用 400 表达「你少带了 confirm」「scanId 对不上」——
+        这些恰恰是守卫生效的证据，不该被 urllib 抛成异常。
+        """
+        return self._call(path, "POST", payload if payload is not None else {}, raise_on_error=False)
 
     def data(self, path: str) -> dict:
         """GET 并直接返回 data 段。"""

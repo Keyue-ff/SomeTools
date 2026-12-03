@@ -15,6 +15,7 @@
 | 磁盘管家 | `tools\DiskMate` | `python diskmate.py --no-browser --port 8950` |
 | 环境体检 | `tools\DevDoctor` | `python doctor.py --no-browser --port 8910` |
 | 命令面板 | `tools\SnippetBox` | `python snippetbox.py --no-browser --port 8920` |
+| 僵尸扫描 | `tools\ZombieSweep` | `python zombiesweep.py --no-browser --port 8960` |
 
 > 「磁盘管家」是四个工具合并成的：空间图（原 SpaceMap）、清扫（原 FileSweep）、
 > 重复文件（原 DupFinder）、下载归档（原 DownloadSorter）。一个端口、一个进程、一页四个标签。
@@ -179,7 +180,8 @@ SomeTools/
 │  ├─ WatchProgress/         含 src、dist、.git
 │  ├─ DiskMate/              磁盘管家（空间图 + 清扫 + 重复文件 + 下载归档）
 │  ├─ DevDoctor/             环境体检（解释器/venv/代理/PATH 诊断）
-│  └─ SnippetBox/            命令面板（常用命令卡片化）
+│  ├─ SnippetBox/            命令面板（常用命令卡片化）
+│  └─ ZombieSweep/           僵尸扫描（僵尸进程 + 卸载残留 + 无主残留）
 ├─ _meta/
 │  ├─ kit.py             各工具共用服务外壳的**母本**（后端）
 │  ├─ webkit.js          各工具共用的前端底座（取令牌、发请求、弹提示）
