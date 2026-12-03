@@ -1,51 +1,10 @@
 /* SnippetBox 前端 —— 无框架 */
 
-const TOKEN = document.querySelector('meta[name="app-token"]').content;
-const BASE = (document.querySelector('meta[name="app-base"]') || {}).content || location.origin;
-
-const $ = (id) => document.getElementById(id);
-
 let snippets = [];
 let filter = '';
 let editing = null;
 let pollTimer = null;
 let lastLen = 0;
-
-function el(tag, cls, text) {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function toast(msg, kind = '') {
-  const box = el('div', 'toast' + (kind ? ' ' + kind : ''), msg);
-  $('toasts').appendChild(box);
-  setTimeout(() => {
-    box.style.transition = 'opacity .25s, transform .25s';
-    box.style.opacity = '0';
-    box.style.transform = 'translateY(6px)';
-    setTimeout(() => box.remove(), 250);
-  }, kind === 'err' ? 6000 : 2800);
-}
-
-async function api(path, body, method = 'POST') {
-  const options = { method, headers: { 'X-Auth-Token': TOKEN } };
-  if (body !== undefined && body !== null) {
-    options.headers['Content-Type'] = 'application/json';
-    options.body = JSON.stringify(body);
-  }
-  let resp;
-  try {
-    resp = await fetch(BASE + path, options);
-  } catch (err) {
-    throw new Error('连不上 SnippetBox，请确认它还在运行');
-  }
-  let payload = {};
-  try { payload = await resp.json(); } catch (err) { throw new Error(`服务返回了无法解析的内容（HTTP ${resp.status}）`); }
-  if (!resp.ok || payload.ok === false) throw new Error(payload.error || `请求失败（HTTP ${resp.status}）`);
-  return payload.data;
-}
 
 /* ---------------------------------------------------------------- 渲染 */
 

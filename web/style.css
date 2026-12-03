@@ -22,21 +22,6 @@
   --term: #14181f;
 }
 
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; }
-
-body {
-  background: var(--bg);
-  color: var(--text);
-  font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  overflow: hidden;
-}
-
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 
@@ -52,8 +37,6 @@ button { cursor: pointer; }
   flex: none;
 }
 
-.brand { display: flex; align-items: center; gap: 10px; flex: none; }
-
 .logo {
   width: 34px; height: 34px;
   border-radius: 10px;
@@ -64,10 +47,6 @@ button { cursor: pointer; }
   font-size: 12px; font-weight: 700;
   box-shadow: 0 6px 14px -7px rgba(15, 23, 42, .9);
 }
-
-.brand-text { display: flex; flex-direction: column; line-height: 1.2; }
-.brand-text strong { font-size: 14.5px; }
-.brand-text em { font-style: normal; font-size: 11px; color: var(--text-3); letter-spacing: 1.2px; }
 
 .searchbox { flex: 1; max-width: 420px; }
 .searchbox input {
@@ -92,21 +71,6 @@ button { cursor: pointer; }
 }
 .run-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite; }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
-
-.btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 34px; padding: 0 12px;
-  border-radius: 9px; border: 1px solid var(--line);
-  background: var(--surface); color: var(--text-2);
-  font-size: 13px;
-  transition: border-color .15s, background .15s, color .15s, transform .1s;
-}
-.btn:hover { border-color: var(--line-2); color: var(--text); background: var(--surface-2); }
-.btn:active { transform: translateY(1px); }
-.btn:disabled { opacity: .5; cursor: default; transform: none; }
-.btn-sm { height: 28px; padding: 0 9px; font-size: 12.5px; }
-.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 550; }
-.btn-primary:hover { background: var(--accent-deep); border-color: var(--accent-deep); color: #fff; }
 .btn-ghost { background: transparent; border-color: transparent; color: var(--text-3); }
 .btn-ghost:hover { background: var(--surface-2); border-color: var(--line); color: var(--text-2); }
 .btn-danger-text:hover { color: var(--danger); }
@@ -253,45 +217,12 @@ button { cursor: pointer; }
 .modal-foot { display: flex; gap: 9px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--surface-2); }
 .grow { flex: 1; }
 
-.icon-btn {
-  width: 28px; height: 28px; border-radius: 8px;
-  border: 1px solid var(--line); background: var(--surface); color: var(--text-3);
-  display: grid; place-items: center; font-size: 12px;
-}
-.icon-btn:hover { background: var(--surface-2); color: var(--text); }
-
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.field { display: flex; flex-direction: column; gap: 5px; }
-.field > span { font-size: 11.5px; color: var(--text-2); }
 .field > span code { font-family: var(--mono); background: var(--surface-2); padding: 0 3px; border-radius: 3px; }
-.field input, .field select, .field textarea {
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  padding: 7px 10px;
-  font-size: 13px;
-  outline: 0;
-}
-.field textarea { resize: vertical; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; }
-.field input, .field select { height: 34px; padding: 0 10px; }
-.field input:focus, .field select:focus, .field textarea:focus { border-color: #9fd8c6; box-shadow: 0 0 0 3px rgba(18, 128, 92, .1); }
-
-.input-row { display: flex; gap: 8px; }
 .input-row input { flex: 1; }
-
-.check { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-2); }
-.check input { width: 15px; height: 15px; accent-color: var(--accent); }
 
 /* ---------------- Toast ---------------- */
 .toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 9px; z-index: 70; max-width: 380px; }
-.toast {
-  background: #1c2433; color: #f2f5fb; border-radius: 10px; padding: 10px 14px;
-  font-size: 13px; line-height: 1.5; box-shadow: 0 14px 30px -16px rgba(16, 24, 40, .8);
-  animation: toast-in .2s ease-out; white-space: pre-wrap;
-}
-.toast.ok { background: #0f3d2e; }
-.toast.err { background: #4a1d1d; }
 @keyframes toast-in { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 @media (max-width: 860px) {

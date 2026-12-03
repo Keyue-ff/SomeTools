@@ -93,12 +93,30 @@ def load() -> dict:
         return data
 
 
+def _原子替换(tmp: Path, 目标: Path, 重试: int = 6) -> None:
+    """Windows 上 os.replace 偶尔会失败：目标文件正被杀毒或索引器占着。
+
+    这不是理论问题——写配置这种事正好撞上扫描是会发生的。
+    重试几次就好，实在不行再报错。
+    """
+    import os
+    import time
+
+    for 次 in range(重试):
+        try:
+            os.replace(tmp, 目标)
+            return
+        except PermissionError:
+            if 次 == 重试 - 1:
+                raise
+            time.sleep(0.05 * (次 + 1))
+
+
 def save(data: dict) -> None:
     with _LOCK:
         tmp = DATA_PATH.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(DATA_PATH)
-
+        _原子替换(tmp, DATA_PATH)
 
 def normalize(raw: dict, existing: dict | None = None) -> dict:
     base = dict(existing or {})
