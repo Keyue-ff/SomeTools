@@ -6,8 +6,8 @@
  */
 
 (async function boot() {
-  const KIND_LABEL = { zombie: '僵尸', unlinked: '卸载残留', orphan: '无主残留' };
-  const KIND_ORDER = { zombie: 0, unlinked: 1, orphan: 2 };
+  const KIND_LABEL = { zombie: '僵尸', orphan: '无主残留' };
+  const KIND_ORDER = { zombie: 0, orphan: 1 };
 
   let scan = null;                 // 最近一次扫描结果
   let filter = 'all';
@@ -22,8 +22,9 @@
     btn.textContent = '扫描中…';
     try {
       scan = await api('/api/scan', {});
-      render();
-      const total = (scan.counts && (scan.counts.zombie + scan.counts.unlinked + scan.counts.orphan)) || 0;
+      render(false);          // 新扫描来了，旧的勾选作废（进程可能已经变了）
+      const counts = scan.counts || {};
+      const total = (counts.zombie || 0) + (counts.orphan || 0);
       toast(total ? `扫到 ${total} 个可疑进程` : '没发现可疑进程', total ? 'ok' : '');
     } catch (err) {
       toast(err.message || '扫描失败', 'err');
@@ -34,17 +35,17 @@
   }
 
   // ---------------------------------------------------------------- 渲染
-  function render() {
+  function render(保留勾选) {
     const counts = (scan && scan.counts) || {};
     setText(node('stTotal'), scan ? scan.total : '—');
     setText(node('stZombie'), counts.zombie ?? 0);
-    setText(node('stUnlinked'), counts.unlinked ?? 0);
     setText(node('stOrphan'), counts.orphan ?? 0);
     setText(node('stDuration'), scan ? `${scan.duration} 秒` : '—');
 
+    if (!保留勾选) picked.clear();
+
     const all = ((scan && scan.processes) || []).slice()
       .sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9));
-    picked.clear();
 
     const rows = node('rows');
     rows.textContent = '';
@@ -60,30 +61,36 @@
     node('empty').hidden = shown !== 0;
     if (shown === 0) {
       const label = filter === 'all' ? '没发现可疑进程' : `这一类没有：${KIND_LABEL[filter] || filter}`;
-      setText(node('empty'), scan
-        ? `${label}。${scan.total ? `扫了 ${scan.total} 个进程。` : ''}`
-        : '还没扫描。');
+      setText(node('empty'), scan ? `${label}。${scan.total ? `扫了 ${scan.total} 个进程。` : ''}` : '还没扫描。');
     }
 
     setText(node('filterMeta'), scan
       ? `共 ${all.length} 个 · 采集方式 ${scan.source} · ${scan.duration} 秒`
       : '');
-    node('actionbar').hidden = true;
+    syncHeaderCheck();
     updatePickInfo();
   }
 
   function buildRow(p) {
     const tr = el('tr', 'row row-' + p.kind);
+    const isPicked = picked.has(p.pid);
+    if (isPicked) tr.classList.add('is-picked');
 
     const tdCheck = el('td', 'col-check');
     const chk = el('input');
     chk.type = 'checkbox';
     chk.dataset.pid = String(p.pid);
+    chk.checked = isPicked;
     chk.disabled = !p.canEnd;
-    if (!p.canEnd) chk.title = '读不到创建时间，没法确认身份，不能安全结束';
+    if (!p.canEnd) {
+      chk.title = p.kind === 'zombie'
+        ? '已经退出了，结束不了——要回收得关掉握着它句柄的那个进程'
+        : '读不到创建时间，没法确认身份，不能安全结束';
+    }
     chk.addEventListener('change', () => {
       if (chk.checked) picked.add(p.pid); else picked.delete(p.pid);
       tr.classList.toggle('is-picked', chk.checked);
+      syncHeaderCheck();
       updatePickInfo();
     });
     tdCheck.appendChild(chk);
@@ -104,20 +111,40 @@
 
     tr.appendChild(el('td', 'col-num mono', String(p.pid)));
     tr.appendChild(el('td', 'col-parent',
-      p.parentAlive ? `${p.parentName || '?'} (${p.ppid})` : `已退出 (${p.ppid})`));
-    tr.appendChild(el('td', 'col-num', fmtBytes(p.memory)));
-    tr.appendChild(el('td', 'col-time', p.started ? fmtTime(p.started) : '—'));
+      p.kind === 'zombie' ? '—' : (p.parentAlive ? `${p.parentName || '?'} (${p.ppid})` : `已退出 (${p.ppid})`)));
+    // 内存读不到就显示「—」，别让 0 B 冒充「占得很少」
+    tr.appendChild(el('td', 'col-num', p.memory ? fmtBytes(p.memory) : '—'));
+    tr.appendChild(el('td', 'col-time', timeText(p)));
     tr.appendChild(el('td', 'col-ports', (p.ports && p.ports.length) ? p.ports.join(', ') : '—'));
-    tr.appendChild(el('td', 'col-flag', p.hasWindow ? '有' : '无'));
+    tr.appendChild(el('td', 'col-flag', p.kind === 'zombie' ? '—' : (p.hasWindow ? '有' : '无')));
     tr.appendChild(el('td', 'col-why', p.reason || ''));
 
     return tr;
   }
 
+  function timeText(p) {
+    if (!p.started) return '—';
+    if (p.kind === 'zombie' && p.exited) {
+      // 僵尸已经死了，写「活了多久」比写两个时间戳有用得多
+      const 寿命 = Math.max(0, Math.round(p.exited - p.started));
+      const 活法 = 寿命 < 60 ? `${寿命} 秒`
+        : 寿命 < 3600 ? `${Math.round(寿命 / 60)} 分`
+        : `${(寿命 / 3600).toFixed(1)} 小时`;
+      return `退出 ${fmtTimeShort(p.exited)}（活了 ${活法}）`;
+    }
+    return fmtTime(p.started);
+  }
+
   function kindClass(kind) {
-    if (kind === 'zombie') return 'bad';
-    if (kind === 'unlinked') return 'warn';
-    return 'info';
+    return kind === 'zombie' ? 'bad' : 'info';
+  }
+
+  function syncHeaderCheck() {
+    const boxes = Array.from(document.querySelectorAll('#rows input[type=checkbox]'));
+    const 可选 = boxes.filter((b) => !b.disabled);
+    const allOn = 可选.length > 0 && 可选.every((b) => b.checked);
+    node('chkAll').checked = allOn;
+    node('chkAll').disabled = 可选.length === 0;
   }
 
   function updatePickInfo() {
@@ -148,9 +175,7 @@
       });
       const skipped = (out.results || []).filter((r) => !r.ok);
       if (out.ended) toast(`已结束 ${out.ended} 个进程`, 'ok');
-      if (skipped.length) {
-        toast(`${skipped.length} 个没动：${skipped[0].message}`, 'err');
-      }
+      if (skipped.length) toast(`${skipped.length} 个没动：${skipped[0].message}`, 'err');
       await doScan();
     } catch (err) {
       toast(err.message || '结束失败', 'err');
@@ -166,10 +191,9 @@
     node('btnEnd').addEventListener('click', endPicked);
     node('btnCancel').addEventListener('click', () => {
       picked.clear();
-      for (const chk of document.querySelectorAll('#rows input[type=checkbox]')) {
-        chk.checked = false;
-      }
+      for (const chk of document.querySelectorAll('#rows input[type=checkbox]')) chk.checked = false;
       for (const tr of document.querySelectorAll('#rows tr')) tr.classList.remove('is-picked');
+      syncHeaderCheck();
       updatePickInfo();
     });
 
@@ -192,7 +216,7 @@
         for (const other of document.querySelectorAll('.chip[data-filter]')) {
           other.classList.toggle('is-active', other === chip);
         }
-        render();
+        render(true);       // 换个筛选不该把已经勾好的弄丢
       });
     }
   }

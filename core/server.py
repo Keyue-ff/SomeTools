@@ -90,10 +90,13 @@ class Handler(BaseHandler):
         if path == "/api/status":
             self._ok(self.app.status())
         elif path == "/api/scan":
+            # 结果和它的 scanId 必须一起读——分两次读会拿到「A 的结果 + B 的 id」，
+            # 拿这个组合去结束进程会认错人
             with self.app.lock:
                 result = dict(self.app.result or {})
+                scan_id = self.app.scan_id
             if result:
-                result["scanId"] = self.app.scan_id
+                result["scanId"] = scan_id
             self._ok(result)
         else:
             self._fail("未找到该接口", 404)

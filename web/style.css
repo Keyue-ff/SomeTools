@@ -196,6 +196,9 @@ body {
 
 .ptable {
   width: 100%;
+  /* 不给最小宽度的话，窄屏下各列会被挤扁，依据那一列折成十几行、行高失控。
+     容器本来就能横向滚，让表格保持自然宽度。 */
+  min-width: 1120px;
   border-collapse: collapse;
   font-size: 13px;
 }
@@ -228,9 +231,11 @@ body {
 .col-kind { width: 92px; }
 .col-num { width: 78px; text-align: right; }
 .col-parent { width: 150px; }
-.col-time { width: 118px; }
+.col-time { width: 168px; }
 .col-ports { width: 96px; }
 .col-flag { width: 48px; }
+
+.col-name { min-width: 160px; }
 
 .col-name .pname {
   display: block;
@@ -251,7 +256,8 @@ body {
 .col-why {
   color: var(--text-2);
   font-size: 12.3px;
-  max-width: 320px;
+  /* 依据是这张表最该读的一列，不能被挤成一条细缝 */
+  min-width: 240px;
 }
 
 /* --------------------------------------------------------------- 操作栏 */
@@ -295,5 +301,7 @@ body {
 @media (max-width: 720px) {
   .bar { flex-wrap: wrap; }
   .bar-right { margin-left: 0; width: 100%; }
-  .col-parent, .col-time, .col-ports, .col-flag { display: none; }
+  /* 窄屏不藏列：给 td 加 display:none 会破坏表格的列结构。
+     信息一个不丢，横向滚着看。 */
+  .ptable { min-width: 1120px; }
 }

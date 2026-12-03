@@ -31,7 +31,6 @@
   <section class="stats" id="stats">
     <div class="stat"><span class="stat-label">在跑的进程</span><b id="stTotal">—</b></div>
     <div class="stat"><span class="stat-label">僵尸</span><b id="stZombie">—</b></div>
-    <div class="stat"><span class="stat-label">卸载残留</span><b id="stUnlinked">—</b></div>
     <div class="stat"><span class="stat-label">无主残留</span><b id="stOrphan">—</b></div>
     <div class="stat"><span class="stat-label">扫描用时</span><b id="stDuration">—</b></div>
   </section>
@@ -40,11 +39,7 @@
   <section class="explain" id="explain">
     <div class="explain-item">
       <span class="tag tag-bad">僵尸</span>
-      <span>进程已经终止，但实体还挂着（句柄没释放）——确定是垃圾，白占内存。</span>
-    </div>
-    <div class="explain-item">
-      <span class="tag tag-warn">卸载残留</span>
-      <span>程序已经从磁盘上删掉了，进程还在跑——卸载没卸干净。</span>
+      <span>进程已经退出，但句柄没释放，PID 和内存还占着。<b>它们结束不了</b>——要回收得关掉握着它句柄的那个进程。</span>
     </div>
     <div class="explain-item">
       <span class="tag tag-info">无主残留</span>
@@ -56,7 +51,6 @@
   <div class="filters">
     <button class="chip is-active" data-filter="all">全部</button>
     <button class="chip" data-filter="zombie">僵尸</button>
-    <button class="chip" data-filter="unlinked">卸载残留</button>
     <button class="chip" data-filter="orphan">无主残留</button>
     <span class="grow"></span>
     <span class="filter-meta" id="filterMeta"></span>
@@ -73,7 +67,7 @@
           <th class="col-num">PID</th>
           <th class="col-parent">父进程</th>
           <th class="col-num">内存</th>
-          <th class="col-time">启动时间</th>
+          <th class="col-time">时间</th>
           <th class="col-ports">端口</th>
           <th class="col-flag">窗口</th>
           <th class="col-why">依据</th>

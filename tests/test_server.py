@@ -48,11 +48,14 @@ def test_扫描返回结构(客户端):
     assert 结果["total"] > 10
     assert 结果["scanId"]
     assert isinstance(结果["processes"], list)
-    assert set(结果["counts"]) == {"zombie", "unlinked", "orphan"}
+    assert set(结果["counts"]) == {"zombie", "orphan"}
     for item in 结果["processes"]:
-        assert item["kind"] in ("zombie", "unlinked", "orphan")
+        assert item["kind"] in ("zombie", "orphan")
         assert item["reason"], "每条都得说清凭什么判它"
         assert "canEnd" in item
+        # 僵尸已经死了，结束不了
+        if item["kind"] == "zombie":
+            assert item["canEnd"] is False
 
 
 def test_扫描结果能再取回来(客户端):

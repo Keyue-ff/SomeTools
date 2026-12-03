@@ -1,29 +1,55 @@
 """进程快照：找出没有主人的进程。
 
-**要分清三类，它们在 Windows 上是互斥的**：
+**两类**：
 
-  僵尸 zombie    进程已经终止，但实体还挂着（句柄没释放），没人收尸
-  卸载残留 unlinked  进程还活着，可它的可执行文件已经从磁盘上消失了
+  僵尸 zombie    进程已经退出，但句柄没释放，PID 和进程对象还占着
   残留 orphan    进程还活着，父进程已经退出、没人管它了
 
-关于「残留」的一句实话：**在 Windows 上，父进程退出是常态而不是异常。**
+## 「僵尸」在 Windows 上的真实长相
+
+Unix 的僵尸是「进程退出了但父进程没 wait()，内核还留着条目」。
+Windows 没有这个机制——**进程一退出，进程表里的条目立刻消失**，
+Toolhelp 快照和 psutil 都再也看不到它。
+
+但 Windows 有同一个问题的另一种长相：**句柄没释放的已退出进程**。
+进程对象和它的 PID 会一直占着，直到最后一个句柄被关掉。这种进程：
+
+  · 不在任何进程枚举里，只能遍历 PID 空间逐个 OpenProcess 去问
+  · 退出码不再是 STILL_ACTIVE —— 这是唯一能认出它的特征
+  · **结束不了**（已经死了，TerminateProcess 直接失败）
+
+实测本机 135 个这样的 PID，最早的已经退出两个多小时。
+它们占着 PID 和内存，要回收得关掉握着它句柄的那个进程。
+
+## 「残留」的一句实话
+
+**在 Windows 上，父进程退出是常态而不是异常。**
 任何短命启动器（双击一个 exe、跑一条命令）退出后，它拉起来的孩子就变成孤儿了——
 `explorer.exe` 每次重启后父进程都是已退出的。所以「父进程没了」本身**不是**异常信号，
 只是一条线索。
 
-所以这个模块不假装能替用户判断「该不该杀」。它做的是：
+## 为什么没有「卸载残留」这一类
 
-  1. 把**确定是垃圾**的挑出来（僵尸、卸载残留）—— 这两类零误报
-  2. 把「残留」挑出来，同时**滤掉两类明显不该管的**：
+曾经有过：进程还活着，但可执行文件已从磁盘上消失。**在 Windows 上这是不可能的**——
+运行中的 exe 被文件锁锁住，`os.remove` 直接拒绝，改名后也删不掉，
+`MoveFileEx(延迟到重启)` 同样失败；而 `QueryFullProcessImageNameW` 会跟着改名走，
+文件始终「在」。实测确认：这一类在 Windows 上永远不触发，是死代码，已经删掉。
+（Unix 上 unlink 一个正在跑的二进制是可以的，所以那一类只在 Unix 上有意义。）
+
+## 这个模块做什么
+
+  1. 把**确定是垃圾**的挑出来（僵尸）——零误报
+  2. 把「残留」挑出来，同时**滤掉三类明显不该管的**：
+       句柄打不开的进程   系统进程（csrss / wininit / services…），普通用户碰不到
        Session 0 的进程   系统服务，杀了系统会拉起，用户也管不着
        有子进程的进程     它是别人的父进程，杀它会牵连一串后代
   3. 给每一条附上能自己判断的信息：占多少内存、还占不占端口、有没有窗口
 
 **采集走 Win32 原生而不是 psutil**：实测 283 个进程，
-psutil 全表 566.77 毫秒，Win32 Toolhelp 快照 4.24 毫秒——**快 134 倍**。
+psutil 全表 566.77 毫秒，Win32 Toolhelp 快照 4.20 毫秒——**快 134 倍**。
 psutil 留作没有原生实现时的退路（以及 Unix 上的唯一实现）。
 
-判定逻辑**只有一份**���采集层负责把两种来源归一成同一种结构，判定层不关心数据从哪来。
+判定逻辑**只有一份**——采集层负责把两种来源归一成同一种结构，判定层不关心数据从哪来。
 两份实现各判一次，早晚会长歪。
 """
 
@@ -389,6 +415,90 @@ def classify(rows: list[dict]) -> list[dict]:
 
 
 # --------------------------------------------------------------------------
+# 僵尸：进程已退出，但句柄没释放，PID 和进程对象还占着
+# --------------------------------------------------------------------------
+PID_SPACE = 65536
+
+
+def ghosts_of(rows: list[dict]) -> list[dict]:
+    """僵尸：进程已经退出，但还有句柄开着，PID 与进程对象都没回收。
+
+    **它们不在任何进程枚举里**——Toolhelp 快照和 psutil 都看不到，
+    只能遍历 PID 空间逐个去问：能 OpenProcess、退出码又不是 STILL_ACTIVE，
+    就是它。实测扫 16383 个 PID 只要 8 毫秒。
+
+    这类进程**结束不了**（已经死了，TerminateProcess 直接失败），
+    所以 canEnd 恒为 False。唯一的处置是关掉握着它句柄的那个进程。
+    """
+    if not IS_WINDOWS:
+        return []
+    live = {int(r.get("pid") or 0) for r in rows}
+    out: list[dict] = []
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.windll.kernel32
+        QUERY_LIMITED = 0x1000
+        STILL_ACTIVE = 259
+        for pid in range(4, PID_SPACE, 4):
+            if pid in live:
+                continue
+            handle = kernel32.OpenProcess(QUERY_LIMITED, False, pid)
+            if not handle:
+                continue
+            try:
+                code = wintypes.DWORD()
+                if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                    continue
+                if code.value == STILL_ACTIVE:
+                    continue
+
+                created, exited, _k, _u = (wintypes.FILETIME() for _ in range(4))
+                started_at = 0.0
+                exited_at = 0.0
+                if kernel32.GetProcessTimes(ctypes.c_void_p(handle), ctypes.byref(created),
+                                            ctypes.byref(exited), ctypes.byref(_k),
+                                            ctypes.byref(_u)):
+                    ticks = (created.dwHighDateTime << 32) | created.dwLowDateTime
+                    if ticks:
+                        started_at = (ticks - 116444736000000000) / 10_000_000
+                    ticks = (exited.dwHighDateTime << 32) | exited.dwLowDateTime
+                    if ticks:
+                        exited_at = (ticks - 116444736000000000) / 10_000_000
+            finally:
+                kernel32.CloseHandle(ctypes.c_void_p(handle))
+
+            out.append({
+                "pid": pid,
+                "ppid": 0,
+                "name": "(已退出)",
+                "status": "terminated",
+                "session": None,
+                "denied": False,
+                "kind": "zombie",
+                "reason": f"已退出（码 {code.value}），句柄没释放，PID 还占着",
+                "exitCode": int(code.value),
+                "started": started_at,
+                "exited": exited_at,
+                "memory": 0,
+                "cmdline": "",
+                "exe": "",
+                "ports": [],
+                "hasWindow": False,
+                "exeExists": None,
+                "childCount": 0,
+                "parentAlive": False,
+                "parentName": "",
+                # 已经死了，结束不了
+                "canEnd": False,
+            })
+    except Exception:
+        pass
+    return out
+
+
+# --------------------------------------------------------------------------
 # 扫描
 # --------------------------------------------------------------------------
 def scan() -> dict:
@@ -397,31 +507,31 @@ def scan() -> dict:
     rows, source = collect()
     total = len(rows)
 
-    suspects = classify(rows)
+    suspects = classify(rows)          # 无主残留
+    ghosts = ghosts_of(rows)           # 僵尸（遍历 PID 空间）
 
     ports = port_map()
     windows = window_owners()
 
-    # 只给可疑的这几个补详情
+    # 只给活着的可疑进程补详情（僵尸已经死了，读不到也不用读）
     for item in suspects:
         det = details(int(item["pid"]))
-        item.update(det)
+        for key in ("started", "memory", "cmdline", "exe"):
+            if det.get(key):
+                item[key] = det[key]
+        item["exeExists"] = bool(item.get("exe")) and os.path.exists(item["exe"])
         item["ports"] = sorted(ports.get(int(item["pid"]), []))
         item["hasWindow"] = int(item["pid"]) in windows
-        item["exeExists"] = bool(det.get("exe")) and os.path.exists(det["exe"])
         # 读不到创建时间就没法核对身份，这个进程不许被结束
-        item["canEnd"] = bool(det.get("started"))
-        if not item["exeExists"] and det.get("exe"):
-            # 程序已经不在磁盘上了，它还在跑 —— 这是卸载残留的铁证
-            item["kind"] = "unlinked"
-            item["reason"] = "程序已经不在磁盘上了，它还在跑（卸载没卸干净）"
+        item["canEnd"] = bool(item.get("started"))
 
-    counts = {"zombie": 0, "unlinked": 0, "orphan": 0}
+    suspects += ghosts
+
+    counts = {"zombie": 0, "orphan": 0}
     for item in suspects:
         counts[item["kind"]] = counts.get(item["kind"], 0) + 1
 
-    # 卸载残留是在补完详情之后才认出来的，重新排一次：它比普通残留更可疑
-    order = {"zombie": 0, "unlinked": 1, "orphan": 2}
+    order = {"zombie": 0, "orphan": 1}
     suspects.sort(key=lambda r: (order.get(r["kind"], 9), -int(r.get("memory") or 0),
                                  int(r.get("pid") or 0)))
 
