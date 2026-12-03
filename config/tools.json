@@ -40,7 +40,8 @@
       "color": "indigo",
       "enabled": true,
       "autoStart": false,
-      "order": 0
+      "order": 0,
+      "origin": "external"
     },
     {
       "id": "watch-progress",
@@ -73,7 +74,8 @@
       "color": "teal",
       "enabled": true,
       "autoStart": false,
-      "order": 1
+      "order": 1,
+      "origin": "external"
     },
     {
       "id": "file-sweep",
@@ -113,7 +115,8 @@
       "color": "cyan",
       "enabled": true,
       "autoStart": false,
-      "order": 2
+      "order": 2,
+      "origin": "builtin"
     },
     {
       "id": "space-map",
@@ -153,7 +156,8 @@
       "color": "violet",
       "enabled": true,
       "autoStart": false,
-      "order": 3
+      "order": 3,
+      "origin": "builtin"
     },
     {
       "id": "dev-doctor",
@@ -193,7 +197,8 @@
       "color": "amber",
       "enabled": true,
       "autoStart": false,
-      "order": 4
+      "order": 4,
+      "origin": "builtin"
     },
     {
       "id": "snippet-box",
@@ -233,7 +238,8 @@
       "color": "lime",
       "enabled": true,
       "autoStart": false,
-      "order": 5
+      "order": 5,
+      "origin": "builtin"
     },
     {
       "id": "download-sorter",
@@ -273,7 +279,8 @@
       "color": "rose",
       "enabled": true,
       "autoStart": false,
-      "order": 6
+      "order": 6,
+      "origin": "builtin"
     }
   ]
 }

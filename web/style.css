@@ -155,6 +155,14 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .bulk-start .bulk-dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(13, 154, 99, .14); }
 .bulk-stop .bulk-dot { background: var(--bad); box-shadow: 0 0 0 3px rgba(217, 54, 54, .13); }
 
+.bulk-ghost {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  font-weight: 500;
+}
+.bulk-ghost:hover { border-color: var(--line-2); background: var(--surface-2); color: var(--text); }
+
 .side-foot {
   margin-top: auto;
   border-top: 1px solid var(--line);
@@ -492,6 +500,21 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .link.primary:disabled { color: #b8bfd0; font-weight: 500; }
 
 .spacer { flex: 1; }
+
+.name .origin,
+.origin {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 1.6;
+  padding: 0 5px;
+  border-radius: 4px;
+  color: var(--text-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  vertical-align: 1px;
+}
 
 .tagline { font-size: 11.5px; color: var(--text-3); white-space: nowrap; }
 

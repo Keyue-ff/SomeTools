@@ -192,8 +192,16 @@ function updateCard(node, item) {
   tile.className = 'tile tile-' + (tool.color || 'indigo');
   node.querySelector('.tile-char').textContent = (tool.name || '?').trim().slice(0, 1);
 
-  node.querySelector('.name').textContent = tool.name;
-  node.querySelector('.card-sum').textContent = tool.summary || tool.dir;
+  const nameBox = node.querySelector('.name');
+  nameBox.textContent = tool.name;
+  nameBox.classList.toggle('has-origin', tool.origin === 'external');
+  if (tool.origin === 'external' && !nameBox.querySelector('.origin')) {
+    const tag = document.createElement('span');
+    tag.className = 'origin';
+    tag.textContent = '外部';
+    tag.title = '这不是工具箱自研的组件，是从别处收纳进来的项目';
+    nameBox.append(tag);
+  }
 
   const pill = node.querySelector('.pill');
   pill.dataset.state = visual;
@@ -470,6 +478,48 @@ async function pickFolder() {
 
 /* ---------------------------------------------------------------- 事件 */
 
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.onerror = () => reject(new Error("读取文件失败"));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function exportConfig() {
+  try {
+    const resp = await fetch(BASE + "/api/config/export", { headers: { "X-Auth-Token": TOKEN } });
+    if (!resp.ok) throw new Error(`导出失败（HTTP ${resp.status}）`);
+    const blob = await resp.blob();
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `sometools-config-${new Date().toISOString().slice(0, 10)}.zip`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+    toast("配置已导出", "ok");
+  } catch (err) {
+    toast(err.message, "err");
+  }
+}
+
+async function importConfig(file) {
+  if (!file) return;
+  if (!confirm(`从「${file.name}」导入配置？\n\n会覆盖各工具已有的配置文件，原文件先备份为 .bak。`)) return;
+  try {
+    const data = await fileToBase64(file);
+    const res = await api("/api/config/import", { data });
+    const written = res.written || [];
+    const skipped = res.skipped || [];
+    toast(written.length ? `已导入 ${written.length} 个配置` : "没有可导入的配置", written.length ? "ok" : "err");
+    if (skipped.length) console.warn("跳过的条目", skipped);
+  } catch (err) {
+    toast(err.message, "err");
+  }
+}
+
 function bind() {
   $('nav').addEventListener('click', (event) => {
     const btn = event.target.closest('.nav-item');
@@ -525,6 +575,14 @@ function bind() {
       event.target.checked = !want;
       toast(err.message, 'err');
     }
+  });
+
+  $('btnExportCfg').addEventListener('click', exportConfig);
+  $('btnImportCfg').addEventListener('click', () => $('importFile').click());
+  $('importFile').addEventListener('change', (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    importConfig(file);
   });
 
   $('btnQuit').addEventListener('click', async () => {

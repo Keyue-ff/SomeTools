@@ -3,7 +3,9 @@ __pycache__/
 .venv/
 
 # 被管的工具本体：各自是独立仓库，不纳入控制台的版本管理
-tools/
+# 但 tools/README.md 是索引，要跟着控制台走
+tools/*
+!tools/README.md
 
 # 运行时产物
 data/

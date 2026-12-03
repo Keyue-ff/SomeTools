@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import probe
-from .manifest import LOG_DIR, WEB_DIR, Manifest, ManifestError
+from .manifest import LOG_DIR, ROOT, WEB_DIR, Manifest, ManifestError
 from .runner import Runner, ToolError, log_path, tail
 
 IS_WINDOWS = sys.platform.startswith("win")
@@ -357,6 +357,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._ok(self.app.state_payload())
             elif path == "/api/system":
                 self._ok(self.app.system_info())
+            elif path == "/api/config/export":
+                self._serve_config_export()
             elif (match := re.fullmatch(r"/api/tools/([^/]+)/logs", path)):
                 self._serve_logs(match.group(1), query)
             else:
@@ -381,6 +383,10 @@ class Handler(BaseHTTPRequestHandler):
         runner = self.app.runner
 
         try:
+            if path == "/api/config/import":
+                self._import_config(payload)
+                return
+
             if path in ("/api/tools/all/start", "/api/tools/all/stop"):
                 results = runner.start_all() if path.endswith("start") else runner.stop_all()
                 self._ok(results)
@@ -456,6 +462,112 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(f"操作失败：{exc}", 500)
 
     # -- 具体响应 -----------------------------------------------------
+    # -- 配置打包 -----------------------------------------------------
+    CONFIG_FILES = ("config.json", "snippets.json", "sorter.json")
+
+    def _serve_config_export(self) -> None:
+        """把控制台清单和各工具自己的配置打成 zip。只收录工具箱自有组件。"""
+        import base64
+        import io
+        import zipfile
+
+        buf = io.BytesIO()
+        included = []
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            manifest_path = ROOT / "config" / "tools.json"
+            if manifest_path.is_file():
+                zf.write(manifest_path, "tools.json")
+                included.append("tools.json")
+
+            for tool in self.app.manifest.tools:
+                if tool.get("origin") == "external":
+                    continue           # 外部项目的配置不碰，可能有密钥
+                folder = Path(tool["dir"])
+                for name in self.CONFIG_FILES:
+                    path = folder / name
+                    if path.is_file():
+                        arc = f"{tool['id']}/{name}"
+                        zf.write(path, arc)
+                        included.append(arc)
+
+            readme = (
+                "SomeTools 工具箱配置备份\n"
+                f"导出时间：{time.strftime('%Y-%m-%d %H:%M:%S')}\n\n"
+                "包含：\n  tools.json（工具清单）\n" +
+                "".join(f"  {x}\n" for x in included if x != "tools.json") +
+                "\n不包含：外部项目的配置、日志、扫描结果、任何密钥。\n"
+            )
+            zf.writestr("README.txt", readme)
+
+        body = buf.getvalue()
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        self._send(200, body, "application/zip", extra={
+            "Content-Disposition": f'attachment; filename="sometools-config-{stamp}.zip"',
+        })
+
+    def _import_config(self, payload: dict) -> None:
+        """只接受白名单内的条目：<工具id>/<config|snippets|sorter>.json。"""
+        import base64
+        import io
+        import zipfile
+
+        raw = payload.get("data")
+        if not isinstance(raw, str) or not raw:
+            self._fail("缺少文件内容")
+            return
+        try:
+            blob = base64.b64decode(raw, validate=True)
+        except Exception:
+            self._fail("内容不是合法的 base64")
+            return
+        if len(blob) > 8 * 1024 * 1024:
+            self._fail("压缩包太大（上限 8 MB）")
+            return
+
+        known = {t["id"]: t for t in self.app.manifest.tools if t.get("origin") != "external"}
+        allowed = set(self.CONFIG_FILES)
+        written, skipped = [], []
+
+        try:
+            with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+                names = zf.namelist()
+                if "tools.json" in names:
+                    self._fail("清单本身不在导入范围内，请手动替换 config/tools.json 后重启")
+                    return
+                for name in names:
+                    parts = name.replace("\\", "/").split("/")
+                    if len(parts) != 2 or parts[1] not in allowed:
+                        skipped.append(name)
+                        continue
+                    tool = known.get(parts[0])
+                    if not tool:
+                        skipped.append(name)
+                        continue
+                    folder = Path(tool["dir"])
+                    if not folder.is_dir():
+                        skipped.append(name)
+                        continue
+                    target = folder / parts[1]
+                    data = zf.read(name)
+                    try:
+                        json.loads(data.decode("utf-8"))
+                    except Exception:
+                        skipped.append(f"{name}（不是合法 JSON）")
+                        continue
+                    if target.is_file():
+                        backup = target.with_suffix(target.suffix + ".bak")
+                        try:
+                            backup.write_bytes(target.read_bytes())
+                        except OSError:
+                            pass
+                    target.write_bytes(data)
+                    written.append(f"{parts[0]}/{parts[1]}")
+        except zipfile.BadZipFile:
+            self._fail("这不是一个有效的 zip 文件")
+            return
+
+        self._ok({"written": written, "skipped": skipped})
+
     def _serve_index(self) -> None:
         path = WEB_DIR / "index.html"
         try:

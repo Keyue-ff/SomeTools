@@ -204,6 +204,8 @@ def normalize_tool(raw: dict, order: int = 0) -> dict:
         "readyTimeout": ready_timeout,
         "tags": tags,
         "color": _as_str(raw.get("color")) if _as_str(raw.get("color")) in PALETTE else pick_color(tid),
+        # builtin = 工具箱自研；external = 收纳进来的既有项目
+        "origin": "external" if _as_str(raw.get("origin")).lower() == "external" else "builtin",
         "enabled": _as_bool(raw.get("enabled"), True),
         "autoStart": _as_bool(raw.get("autoStart"), False),
         "order": int(raw.get("order") if raw.get("order") is not None else order),
