@@ -16,6 +16,17 @@ WORKSPACE = SELF.parents[1] if len(SELF.parents) > 1 else SELF
 _LOCK = threading.RLock()
 
 
+def resolve_cwd(value: str | None = None) -> Path:
+    return Path(os.path.abspath(SELF / Path(value or WORKSPACE).expanduser()))
+
+
+def _portable_cwd(value: str) -> str:
+    path = resolve_cwd(value)
+    if path.is_relative_to(WORKSPACE):
+        return Path(os.path.relpath(path, SELF)).as_posix()
+    return path.as_posix()
+
+
 def slugify(text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", (text or "").strip().lower()).strip("-")
     if slug:
@@ -26,7 +37,7 @@ def slugify(text: str) -> str:
 
 
 def _defaults() -> dict:
-    root = str(WORKSPACE).replace("\\", "/")
+    root = _portable_cwd(str(WORKSPACE))
     return {
         "version": 1,
         "snippets": [
@@ -114,8 +125,13 @@ def _原子替换(tmp: Path, 目标: Path, 重试: int = 6) -> None:
 
 def save(data: dict) -> None:
     with _LOCK:
+        snippets = [
+            {**snippet, "cwd": _portable_cwd(snippet["cwd"])}
+            if isinstance(snippet, dict) and snippet.get("cwd") else snippet
+            for snippet in data["snippets"]
+        ]
         tmp = DATA_PATH.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.write_text(json.dumps({**data, "snippets": snippets}, ensure_ascii=False, indent=2), encoding="utf-8")
         _原子替换(tmp, DATA_PATH)
 
 def normalize(raw: dict, existing: dict | None = None) -> dict:
@@ -136,7 +152,7 @@ def normalize(raw: dict, existing: dict | None = None) -> dict:
         mode = "argv"
 
     cwd = str(raw.get("cwd") or base.get("cwd") or WORKSPACE)
-    cwd = os.path.abspath(cwd)
+    cwd = _portable_cwd(cwd)
 
     timeout = raw.get("timeout", base.get("timeout", 30))
     try:

@@ -65,7 +65,7 @@ Python 3.10+，零第三方依赖。
   "name": "最近提交",
   "group": "Git",
   "cmd": ["git", "log", "--oneline", "-{n}"],
-  "cwd": "F:/Project/SomeTools",
+  "cwd": "../..",
   "mode": "argv",
   "timeout": 20,
   "params": [{ "key": "n", "label": "条数", "default": "10" }]

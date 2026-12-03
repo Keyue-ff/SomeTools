@@ -121,7 +121,9 @@ class RunJob:
             self.name = snippet["name"]
             self.started = time.time()
 
-        cwd = snippet.get("cwd") or os.getcwd()
+        from .store import resolve_cwd
+
+        cwd = resolve_cwd(snippet.get("cwd"))
         if not os.path.isdir(cwd):
             with self.lock:
                 self.state = "error"
@@ -169,7 +171,7 @@ class RunJob:
     def _pump(self, proc: subprocess.Popen) -> None:
         assert proc.stdout is not None
         while True:
-            chunk = proc.stdout.read(4096)
+            chunk = proc.stdout.read1(4096)
             if not chunk:
                 break
             with self.lock:
@@ -232,6 +234,8 @@ def export_bat(snippet: dict) -> str:
 
     带参数的卡片会变成交互式输入：双击后先问你条数，再执行。
     """
+    from .store import resolve_cwd
+
     argv = list(snippet["cmd"])
     params = snippet.get("params") or []
 
@@ -248,7 +252,7 @@ def export_bat(snippet: dict) -> str:
         "@echo off",
         "chcp 65001 >nul",
         f'title {snippet["name"]}',
-        f'cd /d "{snippet["cwd"]}" || (echo [ERROR] 目录不存在 & pause & exit /b 1)',
+        f'cd /d "{resolve_cwd(snippet.get("cwd"))}" || (echo [ERROR] 目录不存在 & pause & exit /b 1)',
     ]
     for item in params:
         key = item["key"]
