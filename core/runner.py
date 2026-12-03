@@ -139,18 +139,20 @@ class Runner:
     def _clear(self, tid: str) -> None:
         self._pending.pop(tid, None)
 
-    def _remember(self, tid: str, pid: int, command: list[str], port: int | None = None) -> None:
+    def _remember(self, tid: str, pid: int, started: float, command: list[str],
+                  port: int | None = None) -> None:
         self._snap_cache = None
         record = {
             "pid": pid,
-            "startedAt": time.time(),
+            "processStartedAt": started,
             "command": command,
             "log": str(log_path(tid)),
         }
         if port:
             record["port"] = int(port)
-        self.state[tid] = record
-        write_state(self.state)
+        with self._guard:
+            self.state[tid] = record
+            write_state(self.state)
 
     # -- 端口归属 -----------------------------------------------------
     def _locate(self, tool: dict, hits: list[dict], procs: list[dict] | None = None) -> tuple[int | None, int, str]:
@@ -252,10 +254,10 @@ class Runner:
             return None
         return names or None
 
-    def _snapshot(self) -> list[dict]:
+    def _snapshot(self, fresh: bool = False) -> list[dict]:
         now = time.time()
         cached = getattr(self, "_snap_cache", None)
-        if cached and now - cached[0] < 1.0:
+        if not fresh and cached and now - cached[0] < 1.0:
             return cached[1]
         rows = probe.snapshot(self._names())
         self._snap_cache = (now, rows)
@@ -263,8 +265,9 @@ class Runner:
 
     def _forget(self, tid: str) -> None:
         self._snap_cache = None
-        if self.state.pop(tid, None) is not None:
-            write_state(self.state)
+        with self._guard:
+            if self.state.pop(tid, None) is not None:
+                write_state(self.state)
 
     # -- 状态 ---------------------------------------------------------
     def status(self, tool: dict, procs: list[dict] | None = None,
@@ -274,15 +277,13 @@ class Runner:
         procs = procs if procs is not None else self._snapshot()
         if hits is None:
             hits = probe.find(tool, procs)
-        pids = [p["pid"] for p in hits]
-
         tracked = self.state.get(tid) or {}
         tracked_pid = int(tracked.get("pid") or 0)
-        # 快照枚举的是**全部**活着的进程：不在里面就是没了。
-        # 问 psutil 一次要 1.4 毫秒，而这一轮里好几个工具都要问
-        live = probe.live_pids()
-        tracked_alive = bool(tracked_pid) and (
-            tracked_pid in live or (not live and probe.alive(tracked_pid)))
+        tracked_started = float(tracked.get("processStartedAt") or 0)
+        tracked_alive = probe.same_process(tracked_pid, tracked_started)
+        if tracked_started and not tracked_alive:
+            hits = [row for row in hits if (row["pid"], row.get("started")) != (tracked_pid, tracked_started)]
+        pids = [p["pid"] for p in hits]
 
         declared = tool.get("port")
         # 端口以进程为准：清单里的 port 只是期望值
@@ -322,8 +323,8 @@ class Runner:
         started_at = 0.0
         if hits and hits[0].get("started"):
             started_at = float(hits[0]["started"])
-        elif tracked.get("startedAt"):
-            started_at = float(tracked["startedAt"])
+        elif tracked_alive:
+            started_at = tracked_started
 
         if memory is None:
             memory = probe.memory_of(pids)
@@ -367,6 +368,7 @@ class Runner:
             "pids": pids,
             "processes": names,
             "port": port,
+            "portPid": owner_pid,
             "declaredPort": declared,
             "portDrift": bool(declared and port and port != declared),
             "portEvidence": evidence,
@@ -496,7 +498,10 @@ class Runner:
                     self._clear(tid)
                     raise ToolError(f"启动失败：{exc}")
 
-            self._remember(tid, proc.pid, command)
+            started = probe.process_started(proc.pid)
+            if proc.poll() is not None:
+                started = 0.0
+            self._remember(tid, proc.pid, started, command)
 
             # 就绪判定：有端口的看端口，没端口的看进程有没有被认出来。
             # 注意不能用 status()["running"]——它把「我自己 spawn 的进程还活着」也算运行，
@@ -508,19 +513,16 @@ class Runner:
             while time.time() < deadline:
                 time.sleep(0.3)
                 if declared:
-                    # 端口表可能还是缓存里的旧值——刚绑上的端口不在里面，
-                    # 先让它失效再问
+                    # 查询端口时同时确认启动的子进程还活着。
                     probe.invalidate_ports()
-                    is_ready = bool(probe.ports_of(proc.pid))
+                    is_ready = proc.poll() is None and bool(probe.ports_of(proc.pid))
                 else:
                     is_ready = bool(probe.find(tool, self._snapshot()))
 
                 if is_ready:
                     break
 
-                # 判断「刚启动的进程退出了没有」必须问系统本身——
-                # 进程快照里还没有它
-                if not probe.alive(proc.pid, exact=True):
+                if proc.poll() is not None:
                     snippet = tail(path, lines=18).strip()
                     self._clear(tid)
                     self._forget(tid)
@@ -528,11 +530,11 @@ class Runner:
                     raise ToolError(
                         f"「{tool['name']}」启动后立刻退出了。日志末尾：\n{snippet or '（没有输出）'}"
                     )
-
             # 记下真实端口：后面探活、开界面、停止都要按它来
             # 刚绑定完端口，缓存里的表多半是旧的，作废重来
             probe.invalidate_ports()
-            self._remember(tid, proc.pid, command, self._port_of_pid(proc.pid, declared))
+            port = self._port_of_pid(proc.pid, declared) if probe.same_process(proc.pid, started) else None
+            self._remember(tid, proc.pid, started, command, port)
 
             self._clear(tid)
             snapshot = self.status(tool)
@@ -550,7 +552,7 @@ class Runner:
             return snapshot
 
     # -- 停止 ---------------------------------------------------------
-    def _graceful_quit(self, tool: dict, port: int | None) -> bool:
+    def _graceful_quit(self, tool: dict, port: int, pid: int, started: float) -> bool:
         """叫工具自己退出。
 
         port 必须是**已确认属于本工具**的端口——按清单端口盲发的话，
@@ -563,28 +565,39 @@ class Runner:
             return False
         if not base.endswith("/"):
             base += "/"
-        token = ""
-        meta = stop.get("meta") or "app-token"
-        if meta:
+        with probe.pin_process(pid, started) as matched:
+            # 句柄一直握着：Windows 保证这期间 PID 不会被分配给新进程，
+            # 所以核对一次就够——反复查创建时间是白花的开销
+            if not matched:
+                return False
+            if probe.port_pids(fresh=True).get(port) != pid:
+                return False
             token = probe.page_token(base)
-        url = base.rstrip("/") + endpoint
-        ok, _detail = probe.http_post(url, token)
-        return ok
+            url = base.rstrip("/") + endpoint
+            ok, _detail = probe.http_post(url, token)
+            return ok
 
     def stop(self, tool: dict) -> dict:
         tid = tool["id"]
         with self._lock(tid):
             # 端口归属必须用最新的表：拿旧表判断会把同端口的别的程序当成工具
             probe.invalidate_ports()
-            snapshot = self.status(tool)
+            procs = self._snapshot(fresh=True)
+            hits = probe.find(tool, procs)
+            snapshot = self.status(tool, procs, hits)
             if not snapshot["running"]:
                 self._forget(tid)
                 self._clear(tid)
                 raise ToolError(f"「{tool['name']}」没有在运行")
 
             pids = list(snapshot["pids"])
+            identities = {p["pid"]: p["started"] for p in hits if p.get("started")}
+            tracked = self.state.get(tid) or {}
+            if tracked.get("pid") in pids and tracked.get("processStartedAt"):
+                identities.setdefault(tracked["pid"], tracked["processStartedAt"])
             # 只往「确认属于本工具」的端口发退出请求
             port = snapshot.get("port")
+            owner = snapshot["portPid"]
             stop = tool.get("stop") or {}
             mode = stop.get("mode") or "close"
             timeout = float(stop.get("timeout") or 8)
@@ -593,8 +606,11 @@ class Runner:
 
             # 1) 工具自己的退出接口
             if mode == "quit":
-                if port and self._graceful_quit(tool, port):
-                    gone = probe.wait_gone(pids, timeout) if pids else self._wait_port_closed(port, timeout)
+                owner_started = identities.get(owner)
+                if owner and not owner_started and snapshot["portEvidence"] == "status":
+                    owner_started = probe.process_started(owner)
+                if port and owner_started and self._graceful_quit(tool, port, owner, owner_started):
+                    gone = probe.wait_gone(identities, timeout) if identities else self._wait_port_closed(port, timeout)
                     if gone:
                         # 进程没了，但监听套接字可能还挂着几十毫秒，等它真正释放再判定
                         if port:
@@ -608,11 +624,21 @@ class Runner:
                 else:
                     notes.append("退出接口不可用")
 
+            # 身份核对不上的那部分跳过，其余照常。
+            # 防御的目的是「别误杀别的进程」，不是「一个都杀不掉」——
+            # 一个都核对不上时才是真的无从下手，那才报错。
+            无法核对 = [pid for pid in pids if pid not in identities]
+            if 无法核对:
+                notes.append(f"{len(无法核对)} 个进程身份无法核对，已跳过")
+            if pids and not identities:
+                self._clear(tid)
+                raise ToolError("无法核对进程身份，已取消停止")
+
             # 2) 请求窗口关闭（GUI 程序走 WM_CLOSE，等同点右上角 ×）
             if mode in ("quit", "close") and pids:
-                for pid in pids:
-                    probe.request_close(pid)
-                if probe.wait_gone(pids, min(4.0, timeout)):
+                for pid, started in identities.items():
+                    probe.request_close(pid, started)
+                if probe.wait_gone(identities, min(4.0, timeout)):
                     if port:
                         self._wait_port_closed(port, 2.0)
                     self._clear(tid)
@@ -623,9 +649,9 @@ class Runner:
                 notes.append("窗口没关掉")
 
             # 3) 最后手段：结束进程树
-            for pid in pids:
-                probe.kill_pid(pid, force=True)
-            gone = probe.wait_gone(pids, 6) if pids else True
+            for pid, started in identities.items():
+                probe.kill_pid(pid, started, force=True)
+            gone = probe.wait_gone(identities, 6)
             if not gone or (not pids and not self._wait_port_closed(port, 4)):
                 self._clear(tid)
                 raise ToolError("停止失败：进程仍然活着（可能需要管理员权限）")
