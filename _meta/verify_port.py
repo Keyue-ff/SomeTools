@@ -73,6 +73,18 @@ class ForeignServer(ThreadingHTTPServer):
 
 
 def start_foreign() -> ForeignServer:
+    # 这个端口必须是空的——被别的程序占着就没法测「端口漂移」了
+    manifest = Manifest()
+    runner = Runner(manifest)
+    tool = manifest.get(TARGET)
+    if tool is not None:
+        try:
+            if runner.status(tool)["running"]:
+                print("  （先把正在运行的同名工具停掉，腾出端口）")
+                runner.stop(tool)
+        except Exception as exc:
+            print(f"  停工具时出错（继续）：{exc}")
+
     server = ForeignServer(("127.0.0.1", DECLARED_PORT), ForeignHandler)
     threading.Thread(
         target=server.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True

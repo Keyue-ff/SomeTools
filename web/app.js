@@ -5,6 +5,7 @@ const BASE = (document.querySelector('meta[name="app-base"]') || {}).content || 
 
 const $ = (id) => document.getElementById(id);
 const cards = new Map();
+const haystacks = new Map();
 const busy = new Set();
 
 let state = null;
@@ -26,6 +27,37 @@ const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (ch) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
   ));
+
+// 值没变就别碰 DOM——每 2.5 秒轮询一次，绝大多数字段是不动的
+function setText(node, value) {
+  if (!node) return;
+  const text = value === undefined || value === null ? '' : String(value);
+  if (node.textContent !== text) node.textContent = text;
+}
+
+/* ---------------------------------------------------------------- 主题 */
+
+const THEMES = ['auto', 'light', 'dark'];
+const THEME_LABEL = { auto: '跟随系统', light: '浅色', dark: '深色' };
+const THEME_ICON = { auto: '◐', light: '☀', dark: '☾' };
+
+function currentTheme() {
+  try { return localStorage.getItem('sometools-theme') || 'auto'; } catch (err) { return 'auto'; }
+}
+
+function applyTheme(theme) {
+  const root = document.documentElement;
+  if (theme === 'auto') root.removeAttribute('data-theme');
+  else root.setAttribute('data-theme', theme);
+  try { localStorage.setItem('sometools-theme', theme); } catch (err) { /* 隐私模式存不了，无所谓 */ }
+  setText($('themeIcon'), THEME_ICON[theme]);
+  setText($('themeText'), THEME_LABEL[theme]);
+}
+
+function cycleTheme() {
+  const next = THEMES[(THEMES.indexOf(currentTheme()) + 1) % THEMES.length];
+  applyTheme(next);
+}
 
 /* ---------------------------------------------------------------- 接口 */
 
@@ -76,6 +108,17 @@ function fmtUptime(seconds) {
   const h = Math.floor(m / 60);
   if (h < 24) return `${h} 小时 ${m % 60} 分`;
   return `${Math.floor(h / 24)} 天 ${h % 24} 小时`;
+}
+
+// 渲染合并到下一帧：一轮输入里连着触发多次也只画一次
+let renderPending = false;
+function scheduleRender() {
+  if (renderPending) return;
+  renderPending = true;
+  requestAnimationFrame(() => {
+    renderPending = false;
+    render();
+  });
 }
 
 function render() {
@@ -130,9 +173,14 @@ function match(item) {
   if (filter === 'running' && !status.running) return false;
   if (filter === 'stopped' && status.running) return false;
   if (!query) return true;
-  const hay = [tool.name, tool.summary, tool.dir, (tool.tags || []).join(' '), tool.command.join(' ')]
-    .join(' ')
-    .toLowerCase();
+  // 检索用的文本拼一次就够，别每轮都重新拼
+  let hay = haystacks.get(tool.id);
+  if (hay === undefined) {
+    hay = [tool.name, tool.summary, tool.dir, (tool.tags || []).join(' '), tool.command.join(' ')]
+      .join(' ')
+      .toLowerCase();
+    haystacks.set(tool.id, hay);
+  }
   return hay.includes(query);
 }
 
@@ -179,6 +227,28 @@ function createCard(item) {
   node.querySelectorAll('[data-act]').forEach((btn) => {
     btn.addEventListener('click', () => onCardAction(item.tool.id, btn.dataset.act));
   });
+
+  // 把要反复用的节点抓在手里：每 2.5 秒一次轮询，
+  // 每次都 querySelector 一遍纯属浪费
+  node.$ = {
+    tile: node.querySelector('.tile'),
+    tileChar: node.querySelector('.tile-char'),
+    name: node.querySelector('.name'),
+    pill: node.querySelector('.pill'),
+    pillText: node.querySelector('.pill-text'),
+    alert: node.querySelector('.card-alert'),
+    toggle: node.querySelector('.toggle'),
+    toggleInput: node.querySelector('.toggle input'),
+    open: node.querySelector('[data-act="open"]'),
+    restart: node.querySelector('[data-act="restart"]'),
+    tagline: node.querySelector('.tagline'),
+    fact: {
+      pid: node.querySelector('[data-f="pid"]'),
+      port: node.querySelector('[data-f="port"]'),
+      uptime: node.querySelector('[data-f="uptime"]'),
+      mem: node.querySelector('[data-f="mem"]'),
+    },
+  };
   return node;
 }
 
@@ -188,37 +258,35 @@ function updateCard(node, item) {
   node.dataset.state = visual;
   node.classList.toggle('is-off', !status.running);
 
-  const tile = node.querySelector('.tile');
-  tile.className = 'tile tile-' + (tool.color || 'indigo');
-  node.querySelector('.tile-char').textContent = (tool.name || '?').trim().slice(0, 1);
+  const ref = node.$;
+  ref.tile.className = 'tile tile-' + (tool.color || 'indigo');
+  setText(ref.tileChar, (tool.name || '?').trim().slice(0, 1));
 
-  const nameBox = node.querySelector('.name');
-  nameBox.textContent = tool.name;
-  nameBox.classList.toggle('has-origin', tool.origin === 'external');
-  if (tool.origin === 'external' && !nameBox.querySelector('.origin')) {
+  ref.name.textContent = tool.name;
+  ref.name.classList.toggle('has-origin', tool.origin === 'external');
+  if (tool.origin === 'external' && !ref.name.querySelector('.origin')) {
     const tag = document.createElement('span');
     tag.className = 'origin';
     tag.textContent = '外部';
     tag.title = '这不是工具箱自研的组件，是从别处收纳进来的项目';
-    nameBox.append(tag);
+    ref.name.append(tag);
   }
 
-  const pill = node.querySelector('.pill');
-  pill.dataset.state = visual;
-  node.querySelector('.pill-text').textContent = STATE_TEXT[visual] || '未知';
+  ref.pill.dataset.state = visual;
+  setText(ref.pillText, STATE_TEXT[visual] || '未知');
 
   const pid = status.pids && status.pids.length ? String(status.pids[0]) : '—';
-  setFact(node, 'pid', pid, !status.pids || !status.pids.length);
+  setFact(ref.fact.pid, pid, !status.pids || !status.pids.length);
 
   // 运行时显示真实端口；没运行时显示配置里写的那个（那才是它下次会用的端口）
   const shownPort = status.port || status.declaredPort || '';
-  setFact(node, 'port', shownPort ? String(shownPort) : '—', !shownPort);
+  setFact(ref.fact.port, shownPort, !shownPort);
 
   // 端口漂移：清单写的端口被占了，工具自己顺延到了别的端口。
   // 这时候「端口」这一栏要显示真实端口，并标出它是从哪儿挪过来的。
-  const portCell = node.querySelector('[data-f="port"]');
+  const portCell = ref.fact.port;
   if (status.running && status.portDrift && status.declaredPort) {
-    portCell.textContent = `${status.port} ← ${status.declaredPort}`;
+    setText(portCell, `${status.port} ← ${status.declaredPort}`);
     portCell.classList.remove('muted');
     portCell.classList.add('is-drift');
     portCell.title = `清单里写的是 ${status.declaredPort}，实际改用 ${status.port}`;
@@ -226,10 +294,10 @@ function updateCard(node, item) {
     portCell.classList.remove('is-drift');
     portCell.title = '';
   }
-  setFact(node, 'uptime', status.running ? fmtUptime(status.uptime) : '—', !status.running);
-  setFact(node, 'mem', status.memoryText || '—', !status.memoryText);
+  setFact(ref.fact.uptime, status.running ? fmtUptime(status.uptime) : '—', !status.running);
+  setFact(ref.fact.mem, status.memoryText || '—', !status.memoryText);
 
-  const alert = node.querySelector('.card-alert');
+  const alert = ref.alert;
   const conflict = status.portConflict;
   let message = status.error || '';
   let warn = false;
@@ -243,36 +311,34 @@ function updateCard(node, item) {
     message = `端口从 ${status.declaredPort} 改到了 ${status.port}`;
   }
   alert.hidden = !message;
-  alert.textContent = message;
+  setText(alert, message);
   alert.classList.toggle('is-warn', warn);
 
-  const toggle = node.querySelector('.toggle input');
   const transitional = status.state === 'starting' || status.state === 'stopping';
-  toggle.checked = status.running || status.state === 'starting';
-  toggle.disabled = busy.has(tool.id) || transitional;
-  node.querySelector('.toggle').title = toggle.checked ? '点击停止' : '点击启动';
+  ref.toggleInput.checked = status.running || status.state === 'starting';
+  ref.toggleInput.disabled = busy.has(tool.id) || transitional;
+  ref.toggle.title = ref.toggleInput.checked ? '点击停止' : '点击启动';
 
   const openUrl = status.open || tool.open;
-  node.querySelector('[data-act="open"]').disabled =
-    !tool.open ? false : !status.running && tool.kind === 'web';
-  node.querySelector('[data-act="open"]').title = tool.open
+  ref.open.disabled = !tool.open ? false : !status.running && tool.kind === 'web';
+  ref.open.title = tool.open
     ? status.running ? openUrl : '先启动再打开'
     : '在资源管理器里打开工作目录';
-  node.querySelector('[data-act="restart"]').disabled = !status.running || transitional;
+  ref.restart.disabled = !status.running || transitional;
 
   const tags = (tool.tags || []).join(' · ');
   const external = status.running && (status.source === 'port' || status.source === 'http');
-  node.querySelector('.tagline').textContent = external ? '外部实例' + (tags ? ' · ' + tags : '') : tags;
+  setText(ref.tagline, external ? '外部实例' + (tags ? ' · ' + tags : '') : tags);
 
-  node.querySelector('[data-act="open"]').textContent = tool.open ? '打开界面' : '打开目录';
+  setText(ref.open, tool.open ? '打开界面' : '打开目录');
 
   if (!tool.enabled) node.style.opacity = '0.72';
   else node.style.opacity = '';
 }
 
-function setFact(node, key, text, muted) {
-  const cell = node.querySelector(`[data-f="${key}"]`);
-  cell.textContent = text;
+function setFact(cell, text, muted) {
+  if (!cell) return;
+  setText(cell, text);
   cell.classList.toggle('muted', !!muted);
 }
 
@@ -283,10 +349,9 @@ async function act(id, action) {
   const card = cards.get(id);
   if (card) {
     card.dataset.state = action === 'start' ? 'starting' : 'stopping';
-    const pill = card.querySelector('.pill');
-    pill.dataset.state = card.dataset.state;
-    card.querySelector('.pill-text').textContent = STATE_TEXT[card.dataset.state];
-    card.querySelector('.toggle input').disabled = true;
+    card.$.pill.dataset.state = card.dataset.state;
+    setText(card.$.pillText, STATE_TEXT[card.dataset.state]);
+    card.$.toggleInput.disabled = true;
   }
   const labels = { start: '启动', stop: '停止', restart: '重启' };
   try {
@@ -447,6 +512,7 @@ async function saveEditor() {
   try {
     if (editing) await api(`/api/tools/${encodeURIComponent(editing.id)}/update`, payload);
     else await api('/api/tools', payload);
+    haystacks.clear();          // 清单变了，检索用的文本要重新拼
     toast(editing ? '设置已保存' : `已添加「${name}」`, 'ok');
     closeEditor();
     await refresh(true);
@@ -860,8 +926,10 @@ function bind() {
 
   $('search').addEventListener('input', (event) => {
     query = event.target.value.trim().toLowerCase();
-    render();
+    scheduleRender();
   });
+
+  $('btnTheme').addEventListener('click', cycleTheme);
 
   $('btnRefresh').addEventListener('click', () => refresh(false));
   $('btnAdd').addEventListener('click', () => openEditor(null));
@@ -981,6 +1049,7 @@ function bind() {
 /* ---------------------------------------------------------------- 启动 */
 
 async function boot() {
+  applyTheme(currentTheme());
   bind();
   await refresh(false);
   const deep = location.hash.match(/^#log=(.+)$/);
@@ -989,6 +1058,11 @@ async function boot() {
     if (item) openLogs(item.tool);
   }
 }
+
+// 系统主题变了，跟着变（用户手动选过就不跟）
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+  if (currentTheme() === 'auto') applyTheme('auto');
+});
 
 boot();
 setInterval(() => {
