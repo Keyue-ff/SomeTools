@@ -70,11 +70,11 @@ pip 和 npm 都能配好几个地方，最终只有一个生效。面板里直�
 
 ```
 LocalTrafficAnalyse\.venv · 配置里记着已经不存在的路径
-  F:\WorkBuddyUse\LocalTrafficAnalyse\.venv
+  …\旧目录\LocalTrafficAnalyse\.venv
   → python -m pip --version
 
 LocalTrafficAnalyse\.venv · pip.exe 里写死的路径已失效
-  pip.exe → F:\WorkBuddyUse\LocalTrafficAnalyse\.venv\Scripts\python.exe
+  pip.exe → …\旧目录\LocalTrafficAnalyse\.venv\Scripts\python.exe
   → "…\LocalTrafficAnalyse\.venv\Scripts\python.exe" -m pip --version
 ```
 

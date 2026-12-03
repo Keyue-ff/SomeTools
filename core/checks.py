@@ -187,6 +187,7 @@ def _venv_dirs(roots: list[str], max_depth: int = 4, budget_seconds: float = 20)
     deadline = time.time() + budget_seconds
     seen = set()
     for root in roots:
+        root = os.path.abspath(SELF / Path(root).expanduser())
         if not os.path.isdir(root):
             continue
         for base, dirs, _files in os.walk(root):
