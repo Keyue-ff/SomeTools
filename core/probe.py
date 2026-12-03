@@ -11,10 +11,13 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import re
 import socket
+import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -27,6 +30,8 @@ except Exception:  # pragma: no cover
 
 HAS_PSUTIL = psutil is not None
 IS_WINDOWS = sys.platform.startswith("win")
+
+CREATE_NO_WINDOW = 0x08000000
 
 _NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -196,6 +201,142 @@ def find(tool: dict, procs: list[dict] | None = None) -> list[dict]:
 
 
 # --------------------------------------------------------------------------
+# 端口归属：谁在监听这个端口
+# --------------------------------------------------------------------------
+# 清单里写的 port 只是「期望值」。端口被占时工具会自己顺延，
+# 这时还按清单端口去探测，就会打到别的程序身上——甚至误杀。
+# 所以端口归属必须能回答：「这个端口到底是谁的进程占着？」
+
+_NETSTAT_TTL = 1.5
+_netstat_cache: tuple[float, dict[int, int]] | None = None
+_netstat_lock = threading.Lock()
+
+
+def _port_of(addr: str) -> int:
+    """从 "0.0.0.0:8890" / "[::]:8890" 里取出端口号。"""
+    idx = addr.rfind(":")
+    if idx < 0:
+        return 0
+    try:
+        return int(addr[idx + 1:])
+    except ValueError:
+        return 0
+
+
+def invalidate_ports() -> None:
+    """端口表缓存作废。刚发生过绑定 / 释放端口的事时用。"""
+    global _netstat_cache
+    with _netstat_lock:
+        _netstat_cache = None
+
+
+def _read_netstat() -> dict[int, int]:
+    """解析 netstat -ano，拿到「监听端口 -> 持有它的 PID」。"""
+    mapping: dict[int, int] = {}
+    if not IS_WINDOWS:
+        return mapping
+    try:
+        done = subprocess.run(
+            ["netstat", "-ano"],
+            capture_output=True,
+            timeout=8,
+            creationflags=CREATE_NO_WINDOW,
+        )
+        text = done.stdout.decode("mbcs", "replace")
+        for line in text.splitlines():
+            parts = line.split()
+            if len(parts) < 5 or parts[0].upper() != "TCP":
+                continue
+            local, remote = parts[1], parts[2]
+            # 监听中的套接字，远端是 0.0.0.0:0。
+            # 用这个特征判断，可以绕开 netstat 的本地化措辞
+            if _port_of(remote) != 0:
+                continue
+            port = _port_of(local)
+            try:
+                pid = int(parts[4])
+            except ValueError:
+                continue
+            if port and pid:
+                mapping.setdefault(port, pid)
+    except Exception:
+        mapping = {}
+    return mapping
+
+
+def port_pids(fresh: bool = False) -> dict[int, int]:
+    """全机监听端口 -> 持有它的 PID。
+
+    用 netstat -ano 解析：一次调用拿到所有监听端口，
+    比逐进程问 psutil 快得多，也不依赖 psutil。
+
+    结果缓存一小会儿（轮询用），但涉及绑定 / 释放端口的关键动作
+    要传 fresh=True 拿最新的，否则会拿着旧表判断端口归属。
+    """
+    global _netstat_cache
+    now = time.time()
+    cached = _netstat_cache
+    if not fresh and cached and now - cached[0] < _NETSTAT_TTL:
+        return cached[1]
+    with _netstat_lock:
+        cached = _netstat_cache
+        if not fresh and cached and time.time() - cached[0] < _NETSTAT_TTL:
+            return cached[1]
+        mapping = _read_netstat()
+        _netstat_cache = (time.time(), mapping)
+        return mapping
+
+
+def ports_of(pid: int, fresh: bool = False) -> list[int]:
+    """这个进程实际监听的端口（升序）。"""
+    if pid <= 0:
+        return []
+    owned = sorted(port for port, owner in port_pids(fresh=fresh).items() if owner == pid)
+    if owned:
+        return owned
+    if HAS_PSUTIL:
+        # netstat 没查到的（极端权限场景），再问 psutil
+        try:
+            proc = psutil.Process(pid)
+            ports: list[int] = []
+            for conn in proc.net_connections(kind="inet"):
+                if conn.status != psutil.CONN_LISTEN or not conn.laddr:
+                    continue
+                port = conn.laddr.port
+                if port and port not in ports:
+                    ports.append(port)
+            return sorted(ports)
+        except Exception:
+            pass
+    return owned
+
+
+def port_owner(port: int, procs: list[dict] | None = None, fresh: bool = False) -> dict:
+    """谁占着这个端口。返回 {pid, name, cmdline, exe}，没人占就返回空字典。"""
+    if not port:
+        return {}
+    pid = port_pids(fresh=fresh).get(int(port))
+    if not pid:
+        return {}
+    row: dict = {"pid": pid, "name": "", "cmdline": "", "exe": ""}
+    for proc in procs if procs is not None else snapshot():
+        if proc.get("pid") == pid:
+            row["name"] = proc.get("name") or ""
+            row["cmdline"] = proc.get("cmdline") or ""
+            row["exe"] = proc.get("exe") or ""
+            break
+    if not row["name"] and HAS_PSUTIL:
+        try:
+            proc = psutil.Process(pid)
+            row["name"] = proc.name()
+            row["cmdline"] = " ".join(proc.cmdline() or [])
+            row["exe"] = proc.exe() or ""
+        except Exception:
+            pass
+    return row
+
+
+# --------------------------------------------------------------------------
 # 端口 / HTTP
 # --------------------------------------------------------------------------
 def port_open(port: int | None, host: str = "127.0.0.1", timeout: float = 0.15) -> bool:
@@ -219,6 +360,38 @@ def http_alive(url: str, timeout: float = 0.5) -> tuple[bool, int]:
         return exc.code < 500, exc.code
     except Exception:
         return False, 0
+
+
+def http_identity(url: str, timeout: float = 0.6) -> dict:
+    """读状态接口里的身份信息：name / pid / port。
+
+    工具的 /api/status 会自报家门（名字、进程号、真实端口）。
+    控制台用它回答「这个端口上的服务确实是那个工具吗」，
+    而不是「端口通着就算数」——后者会把同端口的无关程序认成工具。
+    """
+    if not url:
+        return {}
+    try:
+        with _NO_PROXY.open(urllib.request.Request(url, method="GET"), timeout=timeout) as resp:
+            if resp.status >= 500:
+                return {}
+            raw = resp.read(200_000).decode("utf-8", "replace")
+    except Exception:
+        return {}
+    try:
+        payload = json.loads(raw)
+    except (json.JSONDecodeError, ValueError):
+        return {}
+    if not isinstance(payload, dict):
+        return {}
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        data = payload
+    out: dict = {}
+    for key in ("name", "pid", "port", "version"):
+        if key in data:
+            out[key] = data[key]
+    return out
 
 
 def http_text(url: str, timeout: float = 1.2) -> str:
@@ -258,14 +431,11 @@ def http_post(url: str, token: str = "", timeout: float = 2.0) -> tuple[bool, st
 # --------------------------------------------------------------------------
 def request_close(pid: int) -> bool:
     """发 WM_CLOSE（等同点窗口右上角的 ×）。没有窗口的进程会失败，属正常。"""
-    import subprocess
-
     try:
-        flags = 0x08000000 if IS_WINDOWS else 0
         done = subprocess.run(
             ["taskkill", "/PID", str(pid)],
             capture_output=True,
-            creationflags=flags,
+            creationflags=CREATE_NO_WINDOW if IS_WINDOWS else 0,
             timeout=10,
         )
         return done.returncode == 0
@@ -288,14 +458,17 @@ def kill_pid(pid: int, force: bool = True) -> bool:
             return True
         except Exception:
             pass
-    import subprocess
 
     args = ["taskkill", "/PID", str(pid), "/T"]
     if force:
         args.append("/F")
     try:
-        flags = 0x08000000 if IS_WINDOWS else 0
-        subprocess.run(args, capture_output=True, creationflags=flags, timeout=15)
+        subprocess.run(
+            args,
+            capture_output=True,
+            creationflags=CREATE_NO_WINDOW if IS_WINDOWS else 0,
+            timeout=15,
+        )
         return True
     except Exception:
         return False
