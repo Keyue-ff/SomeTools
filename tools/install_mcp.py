@@ -65,7 +65,8 @@ def candidate_data_dirs() -> dict[str, list[Path]]:
         value = env.get(key)
         if value:
             result["minimax"].append(Path(value))
-    result["minimax"].append(Path("F:/MinimaxUse/.minimax"))
+    project_drive = Path(PROJECT_ROOT.anchor)
+    result["minimax"].append(project_drive / "MinimaxUse" / ".minimax")
     result["minimax"].append(home / ".minimax")
     result["codebuddy"].append(home / ".codebuddy")
     result["codebuddy"].append(home / ".workbuddy")
