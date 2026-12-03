@@ -22,7 +22,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import probe
+from . import logscope, probe, vault
 from .manifest import LOG_DIR, ROOT, WEB_DIR, Manifest, ManifestError
 from .runner import Runner, ToolError, log_path, tail
 
@@ -235,6 +235,14 @@ class ConsoleApp:
             })
         return {"console": self.system_info(), "tools": tools}
 
+    def vault_state(self) -> dict:
+        """配置中心：当前有哪些配置文件管着、过去留了哪些快照。"""
+        return {
+            "files": vault.collect(self.manifest),
+            "snapshots": vault.snapshots(),
+            "dir": str(vault.VAULT_DIR),
+        }
+
 
 # --------------------------------------------------------------------------
 # Handler
@@ -359,6 +367,27 @@ class Handler(BaseHTTPRequestHandler):
                 self._ok(self.app.system_info())
             elif path == "/api/config/export":
                 self._serve_config_export()
+            elif path == "/api/vault/state":
+                self._ok(self.app.vault_state())
+            elif path == "/api/vault/diff":
+                self._ok(vault.diff(
+                    (query.get("a") or [""])[0],
+                    (query.get("b") or [""])[0],
+                ))
+            elif path == "/api/logs/sources":
+                self._ok(logscope.sources(self.app.manifest))
+            elif path == "/api/logs/tail":
+                self._ok(logscope.collect(
+                    self.app.manifest,
+                    (query.get("sources") or [""])[0].split(",") if (query.get("sources") or [""])[0] else None,
+                    (query.get("filter") or [""])[0],
+                    int((query.get("limit") or ["400"])[0]),
+                ))
+            elif path == "/api/logs/export":
+                self._serve_log_export(
+                    (query.get("sources") or [""])[0].split(",") if (query.get("sources") or [""])[0] else None,
+                    (query.get("filter") or [""])[0],
+                )
             elif (match := re.fullmatch(r"/api/tools/([^/]+)/logs", path)):
                 self._serve_logs(match.group(1), query)
             else:
@@ -385,6 +414,26 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/config/import":
                 self._import_config(payload)
+                return
+
+            if path == "/api/vault/snapshot":
+                self._ok(vault.snapshot(manifest))
+                return
+
+            if path == "/api/vault/restore":
+                self._ok(vault.restore(
+                    str(payload.get("snapshot") or ""),
+                    str(payload.get("arc") or ""),
+                    manifest,
+                ))
+                return
+
+            if path == "/api/logs/sources":
+                self._ok(logscope.add_source(str(payload.get("path") or "")))
+                return
+
+            if path == "/api/logs/sources/remove":
+                self._ok({"removed": logscope.remove_source(str(payload.get("id") or ""))})
                 return
 
             if path in ("/api/tools/all/start", "/api/tools/all/stop"):
@@ -456,7 +505,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._ok({"id": tid})
             else:
                 self._fail("未找到该接口", 404)
-        except (ManifestError, ToolError) as exc:
+        except (ManifestError, ToolError, vault.VaultError) as exc:
             self._fail(str(exc))
         except Exception as exc:  # pragma: no cover
             self._fail(f"操作失败：{exc}", 500)
@@ -503,6 +552,18 @@ class Handler(BaseHTTPRequestHandler):
         stamp = time.strftime("%Y%m%d-%H%M%S")
         self._send(200, body, "application/zip", extra={
             "Content-Disposition": f'attachment; filename="sometools-config-{stamp}.zip"',
+        })
+
+    def _serve_log_export(self, selected: list[str] | None, pattern: str) -> None:
+        """把聚合出来的日志导成一份纯文本。"""
+        try:
+            body = logscope.export(self.app.manifest, selected, pattern)
+        except logscope.LogScopeError as exc:
+            self._fail(str(exc))
+            return
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        self._send(200, body.encode("utf-8"), "text/plain; charset=utf-8", extra={
+            "Content-Disposition": f'attachment; filename="sometools-logs-{stamp}.txt"',
         })
 
     def _import_config(self, payload: dict) -> None:

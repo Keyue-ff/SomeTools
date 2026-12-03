@@ -536,6 +536,15 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   font-size: 11.5px;
 }
 
+/* 端口漂移这类「不致命但要提醒」的情况用暖色，和真错误区分开 */
+.card-alert.is-warn {
+  color: #8a5a12;
+  background: #fdf5e6;
+  border-color: #f0dcb4;
+}
+
+.fact b.is-drift { color: #a4700f; }
+
 /* 空态 */
 .empty {
   margin: 70px auto;
@@ -746,4 +755,169 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   .main { padding: 20px 18px 32px; }
   .grid { grid-template-columns: 1fr; }
   .form-row.two, .form-row.three { grid-template-columns: 1fr; }
+}
+
+/* ---------------------------------------------------------------- 配置中心 */
+.modal-card.modal-wide { width: min(1000px, 100%); }
+
+.vault-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.vault-col { min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+
+.vault-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.vault-head h4 { margin: 0; font-size: 12.5px; color: var(--text-2); font-weight: 600; }
+
+.vault-list {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-2);
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.vault-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.vault-row:last-child { border-bottom: none; }
+
+.vault-name {
+  font-family: var(--mono);
+  color: var(--text);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vault-sub { color: var(--text-3); font-size: 11.5px; }
+.vault-size { color: var(--text-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.vault-acts { display: flex; gap: 4px; flex: none; }
+
+.vault-empty { margin: 0; padding: 15px; color: var(--text-3); font-size: 12px; text-align: center; }
+.vault-note { margin: 0; color: var(--text-3); font-size: 11.5px; line-height: 1.6; }
+
+.vault-summary {
+  margin: 0;
+  padding: 8px 11px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+}
+
+.vault-diff-item { border-bottom: 1px solid var(--line); }
+.vault-diff-item:last-child { border-bottom: none; }
+.vault-diff-head { display: flex; align-items: center; gap: 8px; padding: 7px 11px; }
+
+.vault-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: none;
+}
+.vault-diff-item.is-added .vault-badge { background: var(--ok-soft); color: var(--ok); }
+.vault-diff-item.is-removed .vault-badge { background: var(--bad-soft); color: var(--bad); }
+.vault-diff-item.is-changed .vault-badge { background: var(--warn-soft); color: var(--warn); }
+.vault-diff-item.is-same .vault-badge { background: #eef1f6; color: var(--text-3); }
+
+.vault-pre {
+  margin: 0;
+  padding: 8px 11px 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-2);
+  background: #fbfcfe;
+  border-top: 1px dashed var(--line);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.vault-restore { max-height: 190px; }
+.vault-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 11px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  cursor: pointer;
+}
+.vault-check:last-child { border-bottom: none; }
+.vault-check:hover { background: var(--surface); }
+
+@media (max-width: 860px) {
+  .vault-body { grid-template-columns: 1fr; }
+}
+
+/* ---------------------------------------------------------------- 日志总览 */
+.logscope-body {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  gap: 16px;
+  align-items: start;
+  overflow: hidden;
+}
+
+.logscope-sources { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+.logscope-list {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.logscope-lines {
+  max-height: 54vh;
+  background: #fbfcfe;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.logscope-add { display: flex; gap: 6px; }
+.logscope-add input { flex: 1; min-width: 0; font-size: 11.5px; padding: 6px 9px; }
+
+.logscope-toolbar { display: flex; gap: 8px; margin-bottom: 9px; }
+.logscope-toolbar input { flex: 1; }
+
+.log-line {
+  display: grid;
+  grid-template-columns: 64px 92px 1fr;
+  gap: 9px;
+  padding: 3px 11px;
+  border-bottom: 1px solid #eef1f6;
+  align-items: baseline;
+}
+.log-line:last-child { border-bottom: none; }
+.log-time { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.log-src {
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-text { color: var(--text); word-break: break-word; white-space: pre-wrap; }
+.log-line.is-error { background: var(--bad-soft); }
+.log-line.is-error .log-text { color: #a32d2d; }
+.log-line.is-warn { background: var(--warn-soft); }
+.log-line.is-warn .log-text { color: #8a5a12; }
+
+@media (max-width: 860px) {
+  .logscope-body { grid-template-columns: 1fr; }
 }

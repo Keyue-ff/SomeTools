@@ -44,9 +44,15 @@
 
     <div class="side-label">配置</div>
     <div class="side-bulk">
+      <button class="bulk bulk-ghost" id="btnVault">配置中心</button>
       <button class="bulk bulk-ghost" id="btnExportCfg">导出配置</button>
       <button class="bulk bulk-ghost" id="btnImportCfg">导入配置</button>
       <input type="file" id="importFile" accept=".zip" hidden>
+    </div>
+
+    <div class="side-label">日志</div>
+    <div class="side-bulk">
+      <button class="bulk bulk-ghost" id="btnLogScope">日志总览</button>
     </div>
 
     <div class="side-foot">
@@ -189,6 +195,75 @@
       <button class="btn" id="btnCancel">取消</button>
       <button class="btn btn-primary" id="btnSave">保存</button>
     </footer>
+  </div>
+</div>
+
+<div class="modal" id="vaultModal" hidden>
+  <div class="modal-card modal-wide">
+    <header class="modal-head">
+      <div>
+        <strong>配置中心</strong>
+        <span class="drawer-path" id="vaultPath"></span>
+      </div>
+      <button class="icon-btn" id="vaultClose" title="关闭">✕</button>
+    </header>
+    <div class="modal-body vault-body">
+      <section class="vault-col">
+        <div class="vault-head">
+          <h4>当前配置</h4>
+          <button class="btn btn-sm btn-primary" id="btnSnapshot">建立快照</button>
+        </div>
+        <div class="vault-list" id="vaultFiles"></div>
+        <p class="vault-note">只收录工具箱自研组件的配置。收纳进来的外部项目不碰——它们目录里可能有密钥。</p>
+      </section>
+      <section class="vault-col">
+        <div class="vault-head">
+          <h4>快照历史</h4>
+        </div>
+        <div class="vault-list" id="vaultSnaps"></div>
+        <div class="vault-head"><h4>差异</h4></div>
+        <div class="vault-list vault-diff" id="vaultDiff"></div>
+        <div class="vault-head" id="vaultRestoreHead" hidden><h4>选择要还原的文件</h4></div>
+        <div class="vault-list vault-restore" id="vaultRestoreList" hidden></div>
+      </section>
+    </div>
+    <footer class="modal-foot" id="vaultFoot" hidden>
+      <span class="grow" id="vaultFootText"></span>
+      <button class="btn" id="vaultCancelRestore">取消</button>
+      <button class="btn btn-primary" id="vaultDoRestore">按勾选还原</button>
+    </footer>
+  </div>
+</div>
+
+<div class="modal" id="logModal" hidden>
+  <div class="modal-card modal-wide">
+    <header class="modal-head">
+      <div>
+        <strong>日志总览</strong>
+        <span class="drawer-path" id="logScopeMeta"></span>
+      </div>
+      <div class="drawer-actions">
+        <label class="follow"><input type="checkbox" id="logScopeFollow" checked>自动刷新</label>
+        <button class="icon-btn" id="logScopeClose" title="关闭">✕</button>
+      </div>
+    </header>
+    <div class="modal-body logscope-body">
+      <aside class="logscope-sources">
+        <div class="vault-head"><h4>来源</h4></div>
+        <div class="logscope-list" id="logScopeSources"></div>
+        <div class="logscope-add">
+          <input id="logScopeNewPath" placeholder="日志文件或目录的完整路径" spellcheck="false">
+          <button class="btn btn-sm" id="logScopeAdd">添加</button>
+        </div>
+      </aside>
+      <section class="logscope-main">
+        <div class="logscope-toolbar">
+          <input id="logScopeFilter" placeholder="筛选：填正则，大小写不敏感；留空看全部" spellcheck="false">
+          <button class="btn btn-sm" id="logScopeExport">导出</button>
+        </div>
+        <div class="logscope-list logscope-lines" id="logScopeLines"></div>
+      </section>
+    </div>
   </div>
 </div>
 

@@ -209,14 +209,42 @@ function updateCard(node, item) {
 
   const pid = status.pids && status.pids.length ? String(status.pids[0]) : '—';
   setFact(node, 'pid', pid, !status.pids || !status.pids.length);
-  setFact(node, 'port', status.port ? String(status.port) : '—', !status.port);
+
+  // 运行时显示真实端口；没运行时显示配置里写的那个（那才是它下次会用的端口）
+  const shownPort = status.port || status.declaredPort || '';
+  setFact(node, 'port', shownPort ? String(shownPort) : '—', !shownPort);
+
+  // 端口漂移：清单写的端口被占了，工具自己顺延到了别的端口。
+  // 这时候「端口」这一栏要显示真实端口，并标出它是从哪儿挪过来的。
+  const portCell = node.querySelector('[data-f="port"]');
+  if (status.running && status.portDrift && status.declaredPort) {
+    portCell.textContent = `${status.port} ← ${status.declaredPort}`;
+    portCell.classList.remove('muted');
+    portCell.classList.add('is-drift');
+    portCell.title = `清单里写的是 ${status.declaredPort}，实际改用 ${status.port}`;
+  } else {
+    portCell.classList.remove('is-drift');
+    portCell.title = '';
+  }
   setFact(node, 'uptime', status.running ? fmtUptime(status.uptime) : '—', !status.running);
   setFact(node, 'mem', status.memoryText || '—', !status.memoryText);
 
   const alert = node.querySelector('.card-alert');
-  const message = status.error || '';
+  const conflict = status.portConflict;
+  let message = status.error || '';
+  let warn = false;
+  if (!message && conflict) {
+    const who = conflict.name || '别的程序';
+    warn = true;
+    message = `端口 ${conflict.port} 被 ${who}（pid ${conflict.pid}）占着`
+      + (status.portDrift ? `，已改用 ${status.port}` : '');
+  } else if (!message && status.portDrift) {
+    warn = true;
+    message = `端口从 ${status.declaredPort} 改到了 ${status.port}`;
+  }
   alert.hidden = !message;
-  if (message) alert.textContent = message;
+  alert.textContent = message;
+  alert.classList.toggle('is-warn', warn);
 
   const toggle = node.querySelector('.toggle input');
   const transitional = status.state === 'starting' || status.state === 'stopping';
@@ -224,10 +252,11 @@ function updateCard(node, item) {
   toggle.disabled = busy.has(tool.id) || transitional;
   node.querySelector('.toggle').title = toggle.checked ? '点击停止' : '点击启动';
 
+  const openUrl = status.open || tool.open;
   node.querySelector('[data-act="open"]').disabled =
     !tool.open ? false : !status.running && tool.kind === 'web';
   node.querySelector('[data-act="open"]').title = tool.open
-    ? status.running ? tool.open : '先启动再打开'
+    ? status.running ? openUrl : '先启动再打开'
     : '在资源管理器里打开工作目录';
   node.querySelector('[data-act="restart"]').disabled = !status.running || transitional;
 
@@ -277,7 +306,8 @@ async function onCardAction(id, action) {
   if (!item) return;
   if (action === 'open') {
     if (item.tool.open) {
-      window.open(item.tool.open, '_blank', 'noopener');
+      // 用状态里的真实地址：工具端口漂移时，清单里的地址指向的是别的程序
+      window.open(item.status.open || item.tool.open, '_blank', 'noopener');
     } else {
       try {
         await api(`/api/tools/${encodeURIComponent(id)}/reveal`, {});
@@ -520,6 +550,305 @@ async function importConfig(file) {
   }
 }
 
+/* ---------------------------------------------------------------- 配置中心 */
+
+let vaultData = null;
+let restoreTarget = null;
+
+function fmtBytes(value) {
+  const n = Number(value) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function vnode(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function openVault() {
+  $('vaultModal').hidden = false;
+  $('vaultDiff').innerHTML = '';
+  closeRestore();
+  await loadVault();
+}
+
+async function loadVault() {
+  try {
+    vaultData = await api('/api/vault/state', null, 'GET');
+    $('vaultPath').textContent = vaultData.dir || '';
+    renderVault();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+function renderVault() {
+  const filesBox = $('vaultFiles');
+  filesBox.innerHTML = '';
+  const files = (vaultData && vaultData.files) || [];
+  if (!files.length) {
+    filesBox.append(vnode('p', 'vault-empty', '暂时没有可管的配置文件'));
+  }
+  files.forEach((f) => {
+    const row = vnode('div', 'vault-row');
+    row.append(vnode('span', 'vault-name', f.name));
+    row.append(vnode('span', 'vault-sub', f.toolName));
+    row.append(vnode('span', 'vault-size', fmtBytes(f.size)));
+    filesBox.append(row);
+  });
+
+  const snapBox = $('vaultSnaps');
+  snapBox.innerHTML = '';
+  const snaps = (vaultData && vaultData.snapshots) || [];
+  if (!snaps.length) {
+    snapBox.append(vnode('p', 'vault-empty', '还没有快照，点「建立快照」留一份'));
+  }
+  snaps.forEach((snap, idx) => {
+    const row = vnode('div', 'vault-row');
+    row.append(vnode('span', 'vault-name', snap.createdText));
+    row.append(vnode('span', 'vault-sub', `${snap.count} 个文件 · ${fmtBytes(snap.size)}`));
+    const acts = vnode('span', 'vault-acts');
+    const older = snaps[idx + 1];
+    if (older) {
+      const diffBtn = vnode('button', 'link', '对比上一份');
+      diffBtn.addEventListener('click', () => showVaultDiff(older.id, snap.id));
+      acts.append(diffBtn);
+    }
+    const restoreBtn = vnode('button', 'link', '还原');
+    restoreBtn.addEventListener('click', () => openRestore(snap));
+    acts.append(restoreBtn);
+    row.append(acts);
+    snapBox.append(row);
+  });
+}
+
+async function showVaultDiff(a, b) {
+  try {
+    const data = await api(
+      `/api/vault/diff?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`, null, 'GET');
+    renderVaultDiff(data);
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+function renderVaultDiff(data) {
+  const box = $('vaultDiff');
+  box.innerHTML = '';
+  const rows = (data && data.rows) || [];
+  const counts = (data && data.counts) || {};
+  if (!rows.length) {
+    box.append(vnode('p', 'vault-empty', '两份快照没有可比的文件'));
+    return;
+  }
+  box.append(vnode('p', 'vault-summary',
+    `新增 ${counts.added || 0} · 删除 ${counts.removed || 0} · 变更 ${counts.changed || 0} · 未变 ${counts.same || 0}`));
+  const labels = { added: '新增', removed: '删除', changed: '变更', same: '未变' };
+  rows.forEach((row) => {
+    const item = vnode('div', 'vault-diff-item is-' + row.status);
+    const head = vnode('div', 'vault-diff-head');
+    head.append(vnode('span', 'vault-badge', labels[row.status] || row.status));
+    head.append(vnode('span', 'vault-name', row.arc));
+    item.append(head);
+    if (row.diff && row.diff.length) {
+      item.append(vnode('pre', 'vault-pre', row.diff.join('\n')));
+    }
+    box.append(item);
+  });
+}
+
+function openRestore(snap) {
+  restoreTarget = snap;
+  const list = $('vaultRestoreList');
+  list.innerHTML = '';
+  (snap.entries || []).forEach((entry) => {
+    const label = vnode('label', 'vault-check');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = true;
+    box.dataset.arc = entry.arc;
+    label.append(box);
+    label.append(vnode('span', 'vault-name', entry.arc));
+    label.append(vnode('span', 'vault-sub', entry.toolName || ''));
+    list.append(label);
+  });
+  $('vaultRestoreHead').hidden = false;
+  list.hidden = false;
+  $('vaultFoot').hidden = false;
+  $('vaultFootText').textContent = `将从「${snap.createdText}」这份快照还原`;
+}
+
+function closeRestore() {
+  restoreTarget = null;
+  $('vaultRestoreHead').hidden = true;
+  $('vaultRestoreList').hidden = true;
+  $('vaultRestoreList').innerHTML = '';
+  $('vaultFoot').hidden = true;
+}
+
+async function doRestore() {
+  if (!restoreTarget) return;
+  const picked = [...document.querySelectorAll('#vaultRestoreList input:checked')]
+    .map((box) => box.dataset.arc);
+  if (!picked.length) return toast('一个文件都没勾', 'err');
+  const warn = picked.includes('tools.json')
+    ? '\n\n注意：工具清单还原后需要重启控制台才生效。' : '';
+  if (!confirm(`按勾选还原 ${picked.length} 个文件？\n当前版本会先备份成 .bak。${warn}`)) return;
+
+  let ok = 0;
+  for (const arc of picked) {
+    try {
+      await api('/api/vault/restore', { snapshot: restoreTarget.id, arc });
+      ok += 1;
+    } catch (err) {
+      toast(`${arc}：${err.message}`, 'err');
+    }
+  }
+  toast(`已还原 ${ok} 个文件`, 'ok');
+  closeRestore();
+  await loadVault();
+}
+
+/* ---------------------------------------------------------------- 日志总览 */
+
+let logSources = [];
+let logPicked = new Set();
+let logScopeTimer = null;
+
+async function openLogScope() {
+  $('logModal').hidden = false;
+  await loadLogSources();
+  await loadLogLines();
+  clearInterval(logScopeTimer);
+  logScopeTimer = setInterval(() => {
+    if ($('logModal').hidden || !$('logScopeFollow').checked) return;
+    loadLogLines(true);
+  }, 2500);
+}
+
+async function loadLogSources() {
+  try {
+    logSources = await api('/api/logs/sources', null, 'GET');
+    if (!logPicked.size) logSources.forEach((row) => logPicked.add(row.id));
+    renderLogSources();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+function renderLogSources() {
+  const box = $('logScopeSources');
+  box.innerHTML = '';
+  logSources.forEach((row) => {
+    const label = document.createElement('label');
+    label.className = 'vault-check';
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = logPicked.has(row.id);
+    check.addEventListener('change', () => {
+      if (check.checked) logPicked.add(row.id);
+      else logPicked.delete(row.id);
+      loadLogLines();
+    });
+    label.append(check);
+    const name = vnode('span', 'vault-name', row.name);
+    name.title = row.path;
+    label.append(name);
+    if (!row.exists) label.append(vnode('span', 'vault-sub', '（还没有日志）'));
+    box.append(label);
+
+    if (row.removable) {
+      const del = vnode('button', 'icon-btn', '✕');
+      del.title = '移除这个来源';
+      del.addEventListener('click', async () => {
+        try {
+          await api('/api/logs/sources/remove', { id: row.id });
+          logPicked.delete(row.id);
+          await loadLogSources();
+          loadLogLines();
+        } catch (err) { toast(err.message, 'err'); }
+      });
+      label.append(del);
+    }
+  });
+}
+
+async function loadLogLines(quiet) {
+  const picked = [...logPicked].join(',');
+  const filter = $('logScopeFilter').value.trim();
+  try {
+    const data = await api(
+      `/api/logs/tail?sources=${encodeURIComponent(picked)}&filter=${encodeURIComponent(filter)}&limit=500`,
+      null, 'GET');
+    renderLogLines(data);
+  } catch (err) {
+    if (!quiet) toast(err.message, 'err');
+  }
+}
+
+function renderLogLines(data) {
+  const box = $('logScopeLines');
+  box.innerHTML = '';
+  const lines = data.lines || [];
+  $('logScopeMeta').textContent =
+    `共 ${data.total || 0} 行 · 命中 ${data.matched || 0} 行 · 错误 ${(data.levels || {}).错误 || 0} · 警告 ${(data.levels || {}).警告 || 0}`;
+
+  if (!lines.length) {
+    box.append(vnode('p', 'vault-empty', '这个范围里没有日志'));
+    return;
+  }
+  lines.forEach((row) => {
+    const levelClass = row.level === '错误' ? ' is-error' : (row.level === '警告' ? ' is-warn' : '');
+    const item = vnode('div', 'log-line' + levelClass);
+    item.append(vnode('span', 'log-time', row.time || ''));
+    item.append(vnode('span', 'log-src', row.sourceName || ''));
+    item.append(vnode('span', 'log-text', row.text || ''));
+    box.append(item);
+  });
+  if (data.truncated) box.append(vnode('p', 'vault-empty', '只显示了最后一部分'));
+  box.scrollTop = box.scrollHeight;
+}
+
+async function addLogSource() {
+  const path = $('logScopeNewPath').value.trim();
+  if (!path) return toast('先填路径', 'err');
+  try {
+    await api('/api/logs/sources', { path });
+    $('logScopeNewPath').value = '';
+    await loadLogSources();
+    loadLogLines();
+    toast('已添加来源', 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function exportLogScope() {
+  const picked = [...logPicked].join(',');
+  const filter = $('logScopeFilter').value.trim();
+  try {
+    const resp = await fetch(
+      `${BASE}/api/logs/export?sources=${encodeURIComponent(picked)}&filter=${encodeURIComponent(filter)}`,
+      { headers: { 'X-Auth-Token': TOKEN } });
+    if (!resp.ok) throw new Error(`导出失败（HTTP ${resp.status}）`);
+    const blob = await resp.blob();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `sometools-logs-${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+    toast('已导出', 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
 function bind() {
   $('nav').addEventListener('click', (event) => {
     const btn = event.target.closest('.nav-item');
@@ -579,6 +908,34 @@ function bind() {
 
   $('btnExportCfg').addEventListener('click', exportConfig);
   $('btnImportCfg').addEventListener('click', () => $('importFile').click());
+  $('btnVault').addEventListener('click', openVault);
+  $('btnLogScope').addEventListener('click', openLogScope);
+  $('logScopeClose').addEventListener('click', () => {
+    $('logModal').hidden = true;
+    clearInterval(logScopeTimer);
+  });
+  $('logScopeAdd').addEventListener('click', addLogSource);
+  $('logScopeExport').addEventListener('click', exportLogScope);
+  let logFilterTimer = null;
+  $('logScopeFilter').addEventListener('input', () => {
+    clearTimeout(logFilterTimer);
+    logFilterTimer = setTimeout(() => loadLogLines(), 260);
+  });
+  $('vaultClose').addEventListener('click', () => {
+    $('vaultModal').hidden = true;
+    closeRestore();
+  });
+  $('btnSnapshot').addEventListener('click', async () => {
+    try {
+      const rec = await api('/api/vault/snapshot', {});
+      toast(`已建立快照（${rec.count} 个文件）`, 'ok');
+      await loadVault();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+  $('vaultDoRestore').addEventListener('click', doRestore);
+  $('vaultCancelRestore').addEventListener('click', closeRestore);
   $('importFile').addEventListener('change', (ev) => {
     const file = ev.target.files && ev.target.files[0];
     ev.target.value = '';
