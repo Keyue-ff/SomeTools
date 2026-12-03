@@ -16,11 +16,19 @@ public class ServiceView : Panel, IThemed
     private readonly ThemedGrid _grid = new();
     private readonly UiDropdown _filter = new(new[] { "全部服务", "正在运行", "已停止", "Microsoft", "第三方", "驱动" });
     private readonly UiButton _btnStart = new(), _btnStop = new(), _btnRestart = new(), _btnRefresh = new();
+    private readonly Label _operationStatus = new()
+    {
+        Dock = DockStyle.Top,
+        AutoEllipsis = true,
+        TextAlign = ContentAlignment.MiddleLeft,
+        Visible = false
+    };
 
     private List<ServiceRow> _view = new();
     private string _search = "";
     private int _sortCol = 0;
     private bool _sortDesc;
+    private bool _operationInProgress;
 
     public ServiceView(AppState state, MainForm host)
     {
@@ -32,7 +40,10 @@ public class ServiceView : Panel, IThemed
         BuildToolbar();
         BuildGrid();
 
+        _operationStatus.Height = P(28);
+        _operationStatus.Padding = new Padding(P(16), 0, P(16), 0);
         Controls.Add(_grid);
+        Controls.Add(_operationStatus);
         Controls.Add(_toolbar);
 
         RefreshData();
@@ -68,21 +79,21 @@ public class ServiceView : Panel, IThemed
         _btnStart.GlyphSize = 9f;
         _btnStart.Height = 30;
         _btnStart.AutoFit();
-        _btnStart.Click += (_, _) => ControlService("start");
+        _btnStart.Click += async (_, _) => await ControlServiceAsync("start");
 
         _btnStop.Text = "停止";
         _btnStop.Glyph = "";
         _btnStop.GlyphSize = 9f;
         _btnStop.Height = 30;
         _btnStop.AutoFit();
-        _btnStop.Click += (_, _) => ControlService("stop");
+        _btnStop.Click += async (_, _) => await ControlServiceAsync("stop");
 
         _btnRestart.Text = "重启";
         _btnRestart.Glyph = "\uE777";
         _btnRestart.GlyphSize = 9f;
         _btnRestart.Height = 30;
         _btnRestart.AutoFit();
-        _btnRestart.Click += (_, _) => ControlService("restart");
+        _btnRestart.Click += async (_, _) => await ControlServiceAsync("restart");
 
         _toolbar.Controls.AddRange(new Control[] { _filter, _btnStart, _btnStop, _btnRestart, _btnRefresh });
         _toolbar.Resize += (_, _) => LayoutButtons();
@@ -216,9 +227,9 @@ public class ServiceView : Panel, IThemed
         };
 
         var menu = ThemedMenuRenderer.CreateMenu();
-        menu.Items.Add(ThemedMenuRenderer.Item("启动服务", (_, _) => ControlService("start")));
-        menu.Items.Add(ThemedMenuRenderer.Item("停止服务", (_, _) => ControlService("stop")));
-        menu.Items.Add(ThemedMenuRenderer.Item("重启服务", (_, _) => ControlService("restart")));
+        menu.Items.Add(ThemedMenuRenderer.Item("启动服务", async (_, _) => await ControlServiceAsync("start")));
+        menu.Items.Add(ThemedMenuRenderer.Item("停止服务", async (_, _) => await ControlServiceAsync("stop")));
+        menu.Items.Add(ThemedMenuRenderer.Item("重启服务", async (_, _) => await ControlServiceAsync("restart")));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(ThemedMenuRenderer.Item("复制服务名", (_, _) => CopyName(), "\uE8C8"));
         menu.Items.Add(ThemedMenuRenderer.Item("复制可执行路径", (_, _) => CopyPath(), "\uE8C8"));
@@ -294,10 +305,10 @@ public class ServiceView : Panel, IThemed
         }
     }
 
-    private void ControlService(string action)
+    private async Task ControlServiceAsync(string action)
     {
         var s = Selected;
-        if (s is null) return;
+        if (s is null || _operationInProgress) return;
 
         if (action == "stop" && s.IsRunning)
         {
@@ -306,14 +317,33 @@ public class ServiceView : Panel, IThemed
                 return;
         }
 
-        var (ok, msg) = action switch
+        string verb = action switch { "start" => "启动", "stop" => "停止", _ => "重启" };
+        SetOperationStatus($"正在{verb}「{s.DisplayName}」…");
+        try
         {
-            "start" => ServiceActions.Start(s.Name),
-            "stop" => ServiceActions.Stop(s.Name),
-            _ => ServiceActions.Restart(s.Name)
-        };
-        _host.Toast(msg, !ok);
-        _ = _state.RefreshServicesAsync();
+            var (ok, msg) = await Task.Run(() => action switch
+            {
+                "start" => ServiceActions.Start(s.Name),
+                "stop" => ServiceActions.Stop(s.Name),
+                _ => ServiceActions.Restart(s.Name)
+            });
+            if (IsDisposed || Disposing) return;
+            _host.Toast(msg, !ok);
+            await _state.RefreshServicesAsync();
+        }
+        finally
+        {
+            if (!IsDisposed && !Disposing) SetOperationStatus("");
+        }
+    }
+
+    private void SetOperationStatus(string message)
+    {
+        _operationInProgress = message.Length > 0;
+        _btnStart.Enabled = _btnStop.Enabled = _btnRestart.Enabled = !_operationInProgress;
+        _operationStatus.ForeColor = Theme.TextPrimary;
+        _operationStatus.Text = message;
+        _operationStatus.Visible = _operationInProgress;
     }
 
     private void CopyName()
