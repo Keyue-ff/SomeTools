@@ -78,28 +78,28 @@
       "origin": "external"
     },
     {
-      "id": "file-sweep",
-      "name": "文件清扫",
-      "summary": "特征/全量扫描缓存与临时文件，确认后进回收站",
+      "id": "disk-mate",
+      "name": "磁盘管家",
+      "summary": "空间图 · 缓存清扫 · 重复文件 · 下载归档，四合一",
       "kind": "web",
-      "dir": "tools/FileSweep",
+      "dir": "tools/DiskMate",
       "command": [
         "python",
-        "sweep.py",
+        "diskmate.py",
         "--no-browser",
         "--port",
-        "8890"
+        "8950"
       ],
-      "open": "http://127.0.0.1:8890/",
-      "port": 8890,
-      "health": "http://127.0.0.1:8890/api/status",
+      "open": "http://127.0.0.1:8950/",
+      "port": 8950,
+      "health": "http://127.0.0.1:8950/api/status",
       "detect": {
         "path": "",
         "image": [
           "python.exe",
           "pythonw.exe"
         ],
-        "cmdline": "sweep.py"
+        "cmdline": "diskmate.py"
       },
       "stop": {
         "mode": "quit",
@@ -109,54 +109,14 @@
       },
       "readyTimeout": 12,
       "tags": [
+        "磁盘",
         "清理",
-        "磁盘"
+        "文件"
       ],
       "color": "cyan",
       "enabled": true,
       "autoStart": false,
       "order": 2,
-      "origin": "builtin"
-    },
-    {
-      "id": "space-map",
-      "name": "空间地图",
-      "summary": "树形图看磁盘占用，点方块逐层下钻",
-      "kind": "web",
-      "dir": "tools/SpaceMap",
-      "command": [
-        "python",
-        "spacemap.py",
-        "--no-browser",
-        "--port",
-        "8900"
-      ],
-      "open": "http://127.0.0.1:8900/",
-      "port": 8900,
-      "health": "http://127.0.0.1:8900/api/status",
-      "detect": {
-        "path": "",
-        "image": [
-          "python.exe",
-          "pythonw.exe"
-        ],
-        "cmdline": "spacemap.py"
-      },
-      "stop": {
-        "mode": "quit",
-        "endpoint": "/api/quit",
-        "meta": "app-token",
-        "timeout": 10
-      },
-      "readyTimeout": 10,
-      "tags": [
-        "磁盘",
-        "可视化"
-      ],
-      "color": "violet",
-      "enabled": true,
-      "autoStart": false,
-      "order": 3,
       "origin": "builtin"
     },
     {
@@ -197,7 +157,7 @@
       "color": "amber",
       "enabled": true,
       "autoStart": false,
-      "order": 4,
+      "order": 3,
       "origin": "builtin"
     },
     {
@@ -238,89 +198,7 @@
       "color": "lime",
       "enabled": true,
       "autoStart": false,
-      "order": 5,
-      "origin": "builtin"
-    },
-    {
-      "id": "download-sorter",
-      "name": "下载归档",
-      "summary": "按类型整理下载夹，只移动不覆盖，可撤销",
-      "kind": "web",
-      "dir": "tools/DownloadSorter",
-      "command": [
-        "python",
-        "sorter.py",
-        "--no-browser",
-        "--port",
-        "8930"
-      ],
-      "open": "http://127.0.0.1:8930/",
-      "port": 8930,
-      "health": "http://127.0.0.1:8930/api/status",
-      "detect": {
-        "path": "",
-        "image": [
-          "python.exe",
-          "pythonw.exe"
-        ],
-        "cmdline": "sorter.py"
-      },
-      "stop": {
-        "mode": "quit",
-        "endpoint": "/api/quit",
-        "meta": "app-token",
-        "timeout": 10
-      },
-      "readyTimeout": 10,
-      "tags": [
-        "文件",
-        "整理"
-      ],
-      "color": "rose",
-      "enabled": true,
-      "autoStart": false,
-      "order": 6,
-      "origin": "builtin"
-    },
-    {
-      "id": "dup-finder",
-      "name": "重复文件查找",
-      "summary": "三级比对找出内容相同的文件，移入隔离区可撤销",
-      "kind": "web",
-      "dir": "tools/DupFinder",
-      "command": [
-        "python",
-        "dupfinder.py",
-        "--no-browser",
-        "--port",
-        "8940"
-      ],
-      "open": "http://127.0.0.1:8940/",
-      "port": 8940,
-      "health": "http://127.0.0.1:8940/api/status",
-      "detect": {
-        "path": "",
-        "image": [
-          "python.exe",
-          "pythonw.exe"
-        ],
-        "cmdline": "dupfinder.py"
-      },
-      "stop": {
-        "mode": "quit",
-        "endpoint": "/api/quit",
-        "meta": "app-token",
-        "timeout": 10
-      },
-      "readyTimeout": 12,
-      "tags": [
-        "磁盘",
-        "清理"
-      ],
-      "color": "indigo",
-      "enabled": true,
-      "autoStart": false,
-      "order": 7,
+      "order": 4,
       "origin": "builtin"
     }
   ]

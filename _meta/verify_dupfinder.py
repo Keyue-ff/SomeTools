@@ -1,4 +1,4 @@
-"""DupFinder 回归验证：造一批重复文件 → 扫描 → 隔离 → 撤销。
+"""DiskMate 重复文件回归验证：造一批重复文件 → 扫描 → 隔离 → 撤销。
 
 跑法：python _meta/verify_dupfinder.py
 """
@@ -8,18 +8,20 @@ from __future__ import annotations
 import json
 import shutil
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "_meta" / "tests"))
 
-TOOL = ROOT / "tools" / "DupFinder"
+from harness import sandbox                                  # noqa: E402
+
+TOOL = ROOT / "tools" / "DiskMate"
 sys.path.insert(0, str(TOOL))
 
-from core import quarantine                     # noqa: E402
-from core.scanner import ScanJob                # noqa: E402
+from core.dup import quarantine                             # noqa: E402
+from core.dup.scanner import DupScanJob as ScanJob          # noqa: E402
 
 failures: list[str] = []
 
@@ -31,7 +33,12 @@ def check(label: str, passed: bool, detail: str = "") -> None:
 
 
 def main() -> int:
-    tmp = Path(tempfile.mkdtemp(prefix="dupfinder-test-"))
+    # 破坏性测试的沙箱在仓库根的 test/ 下面，用完自动清掉
+    with sandbox("verify-dupfinder") as tmp:
+        return _run(tmp)
+
+
+def _run(tmp: Path) -> int:
     src = tmp / "src"
     src.mkdir()
 
@@ -118,7 +125,7 @@ def main() -> int:
     if failures:
         print(f"[FAIL] {len(failures)} 项未通过：" + " / ".join(failures))
         return 1
-    print("[PASS] DupFinder 全部通过：三级比对 / 隔离 / 撤销 / 坏路径拦截")
+    print("[PASS] DiskMate 重复文件全部通过：三级比对 / 隔离 / 撤销 / 坏路径拦截")
     return 0
 
 

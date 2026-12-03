@@ -10,12 +10,12 @@
 |---|---|---|---|---|---|
 | 本地流量分析 | `LocalTrafficAnalyse/` | `.venv/Scripts/python.exe run_desktop.py --port 8765` | 8765 | Python 3.13 + scapy/psutil（自带 `.venv`） | `config/config.json`、`config/ipapi.key` |
 | WatchProgress | `WatchProgress/` | `dist/WatchProgress.exe` | — | .NET（`dist/` 里是已编译产物） | 系统 `LocalApplicationData` |
-| 文件清扫 | `FileSweep/` | `python sweep.py` | 8890 | 纯标准库 | 无（结果在内存） |
-| 空间地图 | `SpaceMap/` | `python spacemap.py` | 8900 | 纯标准库 | `config.json`（可选，覆写 FileSweep 地址） |
+| 磁盘管家 | `DiskMate/` | `python diskmate.py` | 8950 | 纯标准库 | `sorter.json`（归档规则）、`quarantine/`（隔离区） |
 | 环境体检 | `DevDoctor/` | `python doctor.py` | 8910 | 纯标准库 | `config.json`（项目目录） |
 | 命令面板 | `SnippetBox/` | `python snippetbox.py` | 8920 | 纯标准库 | `snippets.json`（命令卡片） |
-| 下载归档 | `DownloadSorter/` | `python sorter.py` | 8930 | 纯标准库 | `sorter.json`（规则与归档记录） |
-| 重复文件查找 | `DupFinder/` | `python dupfinder.py` | 8940 | 纯标准库 | `quarantine/`（隔离区与批次记录） |
+
+> 磁盘管家是四个工具合并成的：空间图（原 SpaceMap）、清扫（原 FileSweep）、
+> 重复文件（原 DupFinder）、下载归档（原 DownloadSorter）。一个端口、一个进程、界面里一页四个标签。
 
 > 8765 是本地流量分析自己的默认端口，不在 89xx 工具段里——改它要连带改它的配置和防火墙规则，所以保持原样。
 
@@ -25,7 +25,7 @@
 
 ```bat
 cd tools
-git clone <仓库地址> FileSweep
+git clone <仓库地址> DiskMate
 ```
 
 `LocalTrafficAnalyse` 和 `WatchProgress` 是收纳进来的既有项目，不算工具箱原生组件，控制台里会标「外部」。

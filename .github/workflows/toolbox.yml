@@ -48,9 +48,8 @@ jobs:
 # ---------------------------------------------------------------------------
 # 关于 tools/ 目录
 #
-# 工具箱自研的几个工具（FileSweep / SpaceMap / DevDoctor / SnippetBox /
-# DownloadSorter / DupFinder）各自是**独立的仓库**，在根仓库里是被 gitignore
-# 掉的。所以这个工作流默认跑不到它们那边的检查。
+# 工具箱自研的几个工具（DiskMate / DevDoctor / SnippetBox）各自是**独立的仓库**，
+# 在根仓库里是被 gitignore 掉的。所以这个工作流默认跑不到它们那边的检查。
 #
 # 要在 CI 里连工具一起查，有两条路：
 #   1. 把工具的仓库地址填进下面的 TOOLS 列表，逐个 clone 出来再跑

@@ -8,7 +8,7 @@
  *
  * 用法：
  *   node _meta/tests/frontend_smoke.mjs            测全部
- *   node _meta/tests/frontend_smoke.mjs DupFinder  只测一个
+ *   node _meta/tests/frontend_smoke.mjs DiskMate  只测一个
  */
 
 import fs from 'node:fs';
@@ -223,12 +223,9 @@ async function run(target, label) {
 /* ------------------------------------------------------------------ 主流程 */
 
 const TARGETS = [
-  ['FileSweep', path.join(ROOT, 'tools', 'FileSweep', 'web')],
-  ['SpaceMap', path.join(ROOT, 'tools', 'SpaceMap', 'web')],
   ['DevDoctor', path.join(ROOT, 'tools', 'DevDoctor', 'web')],
   ['SnippetBox', path.join(ROOT, 'tools', 'SnippetBox', 'web')],
-  ['DownloadSorter', path.join(ROOT, 'tools', 'DownloadSorter', 'web')],
-  ['DupFinder', path.join(ROOT, 'tools', 'DupFinder', 'web')],
+  ['DiskMate', path.join(ROOT, 'tools', 'DiskMate', 'web')],
   ['控制台', path.join(ROOT, 'web')],
 ];
 

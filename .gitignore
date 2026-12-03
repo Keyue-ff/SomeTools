@@ -17,6 +17,9 @@ logs/
 test/*
 !test/README.md
 
+# 旧工具仓库的历史存档：合并 DiskMate 时的退路，留在本地不入库
+.legacy-bundles/
+
 # 控制台自身
 .DS_Store
 

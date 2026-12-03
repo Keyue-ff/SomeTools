@@ -48,7 +48,7 @@ INTERPRETER_IMAGES = {
 def retarget(url: str, port: int | None) -> str:
     """把 URL 里的端口换成实际端口，路径与查询原样保留。
 
-    工具端口被占时会自己顺延（8890 → 8891），清单里的 URL 还指着旧端口。
+    工具端口被占时会自己顺延（8950 → 8951），清单里的 URL 还指着旧端口。
     不换的话，「打开界面」会打开别人的程序，「停止」会把别人的程序关掉。
     """
     if not url or not port:

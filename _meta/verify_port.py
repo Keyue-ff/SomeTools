@@ -1,6 +1,6 @@
 """P0-1 端口归属回归验证。
 
-场景：外部程序占住 8890，FileSweep 被控制台启动后只能顺延到 8891。
+场景：外部程序占住 8950，DiskMate 被控制台启动后只能顺延到 8951。
 要验证的是：
   1. 工具不会和外部程序「共享」8890（Windows 上的双重绑定）
   2. 控制台认到的是 8891，不是 8890
@@ -33,8 +33,8 @@ from core import probe                                    # noqa: E402
 from core.manifest import Manifest                        # noqa: E402
 from core.runner import Runner                            # noqa: E402
 
-TARGET = "file-sweep"
-DECLARED_PORT = 8890
+TARGET = "disk-mate"
+DECLARED_PORT = 8950
 CONSOLE_PORT = 7792
 failures: list[str] = []
 hits: list[str] = []

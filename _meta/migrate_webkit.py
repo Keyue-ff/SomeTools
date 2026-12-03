@@ -29,9 +29,9 @@ META = ROOT / "_meta"
 WEBKIT_JS = META / "webkit.js"
 WEBKIT_CSS = META / "webkit.css"
 
-# 要参与迁移的工具（含 DupFinder）。LocalTrafficAnalyse / WatchProgress 不在其中：
+# 要参与迁移的工具。LocalTrafficAnalyse / WatchProgress 不在其中：
 # 它们是收纳进来的既有项目，界面风格跟工具箱不是一套，不动。
-TOOLS = ["DevDoctor", "DownloadSorter", "DupFinder", "FileSweep", "SnippetBox", "SpaceMap"]
+TOOLS = ["DevDoctor", "DiskMate", "SnippetBox"]
 
 # 控制台自己也用 webkit.js（它的界面是自己一套设计，CSS 只借零件，不换配色）
 CONSOLE = ROOT
@@ -46,9 +46,7 @@ JS_CONSTS = ["TOKEN", "BASE", "$"]
 
 # 格式化函数的改名：各工具历史上叫法不统一，统一到 webkit 的名字
 JS_RENAMES = {
-    "DownloadSorter": {"fmtSize": "fmtBytes", "fmtTime": "fmtTimeShort"},
-    "FileSweep": {"fmtSize": "fmtBytes"},
-    "SpaceMap": {"fmtSize": "fmtBytes"},
+    "DiskMate": {"fmtSize": "fmtBytes"},
 }
 
 # 控制台的界面是自己一套设计，只借 webkit 的零件，不换配色。
@@ -81,11 +79,8 @@ CSS_NEUTRAL_VARS = {
 
 APP_NAMES = {
     "DevDoctor": "DevDoctor",
-    "DownloadSorter": "DownloadSorter",
-    "DupFinder": "DupFinder",
-    "FileSweep": "FileSweep",
+    "DiskMate": "DiskMate 磁盘管家",
     "SnippetBox": "SnippetBox",
-    "SpaceMap": "SpaceMap",
 }
 
 

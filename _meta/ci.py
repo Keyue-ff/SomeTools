@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parent.parent
 META = ROOT / "_meta"
 
 # 工具箱自研组件（外部项目不参与前端母本与测试）
-TOOLS = ["DevDoctor", "DownloadSorter", "DupFinder", "FileSweep", "SnippetBox", "SpaceMap"]
+TOOLS = ["DevDoctor", "DiskMate", "SnippetBox"]
 
 
 class 汇总:
@@ -63,7 +63,7 @@ def 跑(命令: list[str], 说明: str, cwd: Path | None = None) -> tuple[bool, 
 
 
 def 有工具代码() -> bool:
-    return (ROOT / "tools" / "FileSweep" / "core" / "_kit.py").is_file()
+    return (ROOT / "tools" / "DiskMate" / "core" / "_kit.py").is_file()
 
 
 # --------------------------------------------------------------------------

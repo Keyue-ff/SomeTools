@@ -12,12 +12,12 @@
 |---|---|---|
 | 本地流量分析 | `tools\LocalTrafficAnalyse` | `.venv\Scripts\python.exe run_desktop.py --port 8765` |
 | WatchProgress | `tools\WatchProgress` | `dist\WatchProgress.exe` |
-| 文件清扫 | `tools\FileSweep` | `python sweep.py --no-browser --port 8890` |
-| 空间地图 | `tools\SpaceMap` | `python spacemap.py --no-browser --port 8900` |
+| 磁盘管家 | `tools\DiskMate` | `python diskmate.py --no-browser --port 8950` |
 | 环境体检 | `tools\DevDoctor` | `python doctor.py --no-browser --port 8910` |
 | 命令面板 | `tools\SnippetBox` | `python snippetbox.py --no-browser --port 8920` |
-| 下载归档 | `tools\DownloadSorter` | `python sorter.py --no-browser --port 8930` |
-| 重复文件查找 | `tools\DupFinder` | `python dupfinder.py --no-browser --port 8940` |
+
+> 「磁盘管家」是四个工具合并成的：空间图（原 SpaceMap）、清扫（原 FileSweep）、
+> 重复文件（原 DupFinder）、下载归档（原 DownloadSorter）。一个端口、一个进程、一页四个标签。
 
 ---
 
@@ -177,12 +177,9 @@ SomeTools/
 ├─ tools/                被管的工具本体，一个工具一个子目录
 │  ├─ LocalTrafficAnalyse/   含 .venv、config、.git
 │  ├─ WatchProgress/         含 src、dist、.git
-│  ├─ FileSweep/             文件清扫（缓存扫描 + 回收站清理）
-│  ├─ SpaceMap/              空间地图（树形图看磁盘占用）
+│  ├─ DiskMate/              磁盘管家（空间图 + 清扫 + 重复文件 + 下载归档）
 │  ├─ DevDoctor/             环境体检（解释器/venv/代理/PATH 诊断）
-│  ├─ SnippetBox/            命令面板（常用命令卡片化）
-│  ├─ DownloadSorter/        下载归档（按类型整理，可撤销）
-│  └─ DupFinder/             重复文件查找（三级比对 + 隔离区可撤销）
+│  └─ SnippetBox/            命令面板（常用命令卡片化）
 ├─ _meta/
 │  ├─ kit.py             各工具共用服务外壳的**母本**（后端）
 │  ├─ webkit.js          各工具共用的前端底座（取令牌、发请求、弹提示）

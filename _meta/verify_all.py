@@ -17,6 +17,7 @@ META = Path(__file__).resolve().parent
 SUITES = [
     ("port", "verify_port.py", "端口归属：探活 / 停止 / 界面地址都指向真实进程"),
     ("vault", "verify_vault.py", "配置中心：快照 / 对比 / 还原"),
+    ("disk", "verify_disk.py", "磁盘管家：空间图 / 清扫 / 重复文件 / 下载归档"),
     ("dupfinder", "verify_dupfinder.py", "重复文件：三级比对 / 隔离 / 撤销"),
     ("logscope", "verify_logscope.py", "日志聚合：时间线 / 高亮 / 筛选 / 导出"),
 ]
