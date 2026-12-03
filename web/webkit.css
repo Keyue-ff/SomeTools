@@ -1,0 +1,256 @@
+/* webkit —— 工具箱各工具共用的样式底座。
+ *
+ * 分三段：
+ *   1 变量   中性的颜色、圆角、阴影（各工具自己的品牌色留在自己那里）
+ *   2 复位   盒模型、滚动条、焦点环这些
+ *   3 零件   按钮、输入框、提示条这些真正共用的组件
+ *
+ * 各工具的 style.css 在这之后加载——它自己的规则压得住这里的，
+ * 所以「不想改的」留着不动就行。
+ *
+ * **这是母本**。各工具 `web/webkit.css` 是它的分发副本：
+ *
+ *     python _meta/sync_kit.py --check    # 看有没有漂移
+ *     python _meta/sync_kit.py            # 把母本同步下去
+ *
+ * 故意用「复制分发」而不是「共享导入」——工具必须能单独拷走运行。
+ */
+
+/* ================================================================ 1 变量 */
+
+:root {
+  --bg: #f4f6fa;
+  --surface: #ffffff;
+  --surface-2: #f7f9fc;
+  --surface-3: #f0f2f8;
+  --line: #e5e9f1;
+  --line-2: #d6dced;
+  --line-soft: #eef1f6;
+  --text: #101828;
+  --text-2: #59627a;
+  --text-3: #8a93a8;
+  --text-strong: #2b3448;
+
+  --ok: #0d9a63;
+  --ok-soft: #e7f7ef;
+  --warn: #b7791f;
+  --warn-soft: #fdf5e6;
+  --bad: #d93636;
+  --bad-soft: #fdecec;
+
+  /* 三个别名指同一个颜色：各工具历史上叫法不统一，一并保留 */
+  --danger: var(--bad);
+  --danger-soft: var(--bad-soft);
+  --error: var(--bad);
+  --error-soft: var(--bad-soft);
+  --line-strong: var(--line-2);
+
+  --info: #6b7280;
+  --info-soft: #f1f3f7;
+
+  --radius: 14px;
+  --radius-sm: 9px;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, .05);
+  --shadow-md: 0 2px 4px rgba(16, 24, 40, .04), 0 14px 30px -18px rgba(16, 24, 40, .3);
+  --mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+  --ease: cubic-bezier(.22, .61, .36, 1);
+}
+
+/* 深色：跟随系统 */
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) {
+    --bg: #0d1320;
+    --surface: #141c2b;
+    --surface-2: #1a2434;
+    --surface-3: #202b3e;
+    --line: #253148;
+    --line-2: #33425e;
+    --line-soft: #1e2839;
+    --text: #e6ecf8;
+    --text-2: #a2aec4;
+    --text-3: #74819a;
+    --text-strong: #d2dbec;
+    --ok: #3ddc9a;
+    --ok-soft: #123221;
+    --warn: #f0b350;
+    --warn-soft: #33260e;
+    --bad: #ff7d7d;
+    --bad-soft: #3a1a1f;
+    --info: #9aa6bd;
+    --info-soft: #202b3e;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+    --shadow-md: 0 2px 4px rgba(0, 0, 0, .3), 0 12px 28px -14px rgba(0, 0, 0, .6);
+  }
+}
+
+/* 深色：手动指定（优先于系统偏好） */
+html[data-theme="dark"] {
+  --bg: #0d1320;
+  --surface: #141c2b;
+  --surface-2: #1a2434;
+  --surface-3: #202b3e;
+  --line: #253148;
+  --line-2: #33425e;
+  --line-soft: #1e2839;
+  --text: #e6ecf8;
+  --text-2: #a2aec4;
+  --text-3: #74819a;
+  --text-strong: #d2dbec;
+  --ok: #3ddc9a;
+  --ok-soft: #123221;
+  --warn: #f0b350;
+  --warn-soft: #33260e;
+  --bad: #ff7d7d;
+  --bad-soft: #3a1a1f;
+  --info: #9aa6bd;
+  --info-soft: #202b3e;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, .3), 0 12px 28px -14px rgba(0, 0, 0, .6);
+}
+
+/* ================================================================ 2 复位 */
+
+* { box-sizing: border-box; }
+
+/* hidden 属性必须能压过各组件的 display */
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.6 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+/* 滚动条：细一点、安静一点，别抢内容的视线 */
+* { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 99px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: var(--text-3); background-clip: content-box; }
+
+/* 键盘可达：焦点环要看得见 */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* ================================================================ 3 零件 */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color .15s, background .15s, color .15s, transform .1s;
+}
+.btn:hover { border-color: var(--line-2); background: var(--surface-2); color: var(--text); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .55; cursor: default; transform: none; }
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 550;
+}
+.btn-primary:hover { filter: brightness(1.06); color: #fff; }
+
+.btn-sm { height: 30px; padding: 0 10px; font-size: 12.5px; }
+
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.icon-btn:hover { background: var(--surface-2); color: var(--text); border-color: var(--line-2); }
+
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field > span { font-size: 11.5px; color: var(--text-3); }
+.field input, .field select, .field textarea {
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  padding: 8px 11px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--surface);
+  width: 100%;
+}
+.field input:focus, .field select:focus, .field textarea:focus {
+  outline: 0;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.input-row { display: flex; gap: 8px; }
+.input-row > :first-child { flex: 1; min-width: 0; }
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.check input { width: 15px; height: 15px; accent-color: var(--accent); }
+
+.brand { display: flex; align-items: center; gap: 10px; flex: none; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.25; }
+.brand-text strong { font-size: 15px; letter-spacing: .2px; }
+.brand-text em { font-style: normal; font-size: 11.5px; color: var(--text-3); letter-spacing: 1.4px; }
+
+.toasts {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 60;
+  pointer-events: none;
+}
+.toast {
+  background: #1c2433;
+  color: #f2f5fb;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: 0 14px 30px -16px rgba(16, 24, 40, .8);
+  animation: toast-in .2s ease-out;
+  white-space: pre-wrap;
+}
+.toast.ok { background: #0f3d2c; }
+.toast.err { background: #4a1d1d; }
+
+@keyframes toast-in {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}

@@ -1,0 +1,14 @@
+# Python 缓存
+__pycache__/
+*.pyc
+
+# pytest
+.pytest_cache/
+
+# 运行时数据
+# 归档规则：首次运行会按代码里的 defaults() 生成一份，规则本身也在代码里
+sorter.json
+# 重复文件的隔离区与批次记录
+quarantine/
+
+.DS_Store

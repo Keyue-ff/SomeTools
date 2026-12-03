@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="app-token" content="{{APP_TOKEN}}">
+<meta name="app-base" content="{{APP_BASE}}">
+<meta name="app-name" content="DiskMate 磁盘管家">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DiskMate · 磁盘管家</title>
+<link rel="stylesheet" href="/static/webkit.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="shell">
+  <header class="bar">
+    <div class="brand">
+      <div class="logo">DM</div>
+      <div class="brand-text">
+        <strong>DiskMate</strong>
+        <em>磁盘管家</em>
+      </div>
+    </div>
+
+    <nav class="tabbar" id="tabbar">
+      <button class="tabbtn is-active" data-tab="map">空间图</button>
+      <button class="tabbtn" data-tab="sweep">清扫</button>
+      <button class="tabbtn" data-tab="dup">重复文件</button>
+      <button class="tabbtn" data-tab="sort">下载归档</button>
+    </nav>
+
+    <div class="bar-note" id="barNote">四个工具合到一页</div>
+  </header>
+
+  <main class="views" id="views">
+
+    <!-- ================= 空间图（源 SpaceMap） ================= -->
+    <section class="view" id="view-map" data-view="map">
+      <div class="view-bar">
+        <div class="pathbox">
+          <input id="mp-root" spellcheck="false" placeholder="要分析的目录，例如 F:\ 或 C:\Users\你">
+          <button class="btn" id="mp-btnPick">选择…</button>
+          <button class="btn btn-primary" id="mp-btnScan">开始分析</button>
+        </div>
+        <div class="hint" id="mp-hint">面积 = 体积，点方块下钻</div>
+      </div>
+
+      <!-- 待机：磁盘概览 -->
+      <div class="idle" id="mp-idle">
+        <h1>先看看空间都去哪了</h1>
+        <p class="lead">选一个盘或目录开始。扫描只读文件大小与时间，不打开任何文件，也不改任何东西。</p>
+        <div class="drives" id="mp-drives"></div>
+        <div class="tips">
+          <div><b>点方块</b><span>进入下一层目录</span></div>
+          <div><b>面包屑</b><span>随时退回上层</span></div>
+          <div><b>右侧</b><span>当前目录的子项排行</span></div>
+          <div><b>右上角</b><span>全局最大的文件</span></div>
+        </div>
+      </div>
+
+      <!-- 扫描中 -->
+      <div class="scanning" id="mp-scanning" hidden>
+        <div class="pulse"></div>
+        <div class="scan-info">
+          <strong id="mp-scanTitle">正在测量目录体积…</strong>
+          <p id="mp-scanCurrent">—</p>
+        </div>
+        <div class="scan-stats">
+          <div><span>条目</span><b id="mp-sEntries">0</b></div>
+          <div><span>文件</span><b id="mp-sFiles">0</b></div>
+          <div><span>体积</span><b id="mp-sBytes">0</b></div>
+          <div><span>用时</span><b id="mp-sTime">0 s</b></div>
+        </div>
+        <button class="btn" id="mp-btnCancel">取消</button>
+      </div>
+
+      <!-- 地图 -->
+      <div class="workspace" id="mp-workspace" hidden>
+        <div class="crumb" id="mp-crumb"></div>
+        <div class="map-grid">
+          <div class="canvas-wrap" id="mp-canvasWrap">
+            <canvas id="mp-map"></canvas>
+            <div class="tooltip" id="mp-tip" hidden></div>
+            <div class="map-empty" id="mp-mapEmpty" hidden>这一层没有可显示的内容</div>
+          </div>
+
+          <aside class="side">
+            <div class="tabs">
+              <button class="tab is-active" data-tab="here">此目录</button>
+              <button class="tab" data-tab="top">全局大文件</button>
+            </div>
+
+            <div class="tab-body" id="mp-tabHere">
+              <div class="node-head">
+                <div class="node-name" id="mp-nName">—</div>
+                <div class="node-path" id="mp-nPath"></div>
+                <div class="node-facts">
+                  <div><span>体积</span><b id="mp-nSize">—</b></div>
+                  <div><span>直属文件</span><b id="mp-nFiles">—</b></div>
+                  <div><span>子项</span><b id="mp-nChild">—</b></div>
+                </div>
+                <div class="node-actions">
+                  <button class="btn btn-sm" id="mp-btnUp">上一级</button>
+                  <button class="btn btn-sm" id="mp-btnReveal">打开位置</button>
+                  <button class="btn btn-sm btn-check" id="mp-btnCheck" title="把这一层交给「清扫」看看能不能清">
+                    检查能否清理
+                  </button>
+                </div>
+              </div>
+              <div class="list-head"><span>子项排行</span><span class="muted" id="mp-listNote"></span></div>
+              <div class="list" id="mp-childList"></div>
+            </div>
+
+            <div class="tab-body" id="mp-tabTop" hidden>
+              <div class="list-head"><span>最大的文件</span><span class="muted">全局</span></div>
+              <div class="list" id="mp-topList"></div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 清扫（源 FileSweep） ================= -->
+    <section class="view" id="view-sweep" data-view="sweep" hidden>
+      <div class="view-bar">
+        <div class="modes" id="sw-modes">
+          <button class="mode is-active" data-mode="feature">特征扫描</button>
+          <button class="mode" data-mode="full">全量扫描</button>
+        </div>
+        <div class="bar-note" id="sw-barNote">只翻已知缓存目录，几秒钟出结果</div>
+      </div>
+
+      <div class="main" id="sw-main">
+        <!-- 配置区 -->
+        <section class="setup" id="sw-setup">
+          <div class="setup-grid">
+            <div class="col">
+              <h2 id="sw-setupTitle">特征扫描：只看已知的缓存与临时目录</h2>
+              <p class="lead" id="sw-setupLead">
+                按目录特征直接命中系统缓存、浏览器缓存、开发工具缓存，不遍历全盘，几秒到十几秒结束。
+              </p>
+
+              <div id="sw-featureBox">
+                <div class="chips" id="sw-catChips"></div>
+                <p class="soft">上面这些目录里，带系统属性或位于 Windows 目录下的文件会被自动锁死，只统计不清理。</p>
+              </div>
+
+              <div id="sw-fullBox" hidden>
+                <label class="field">
+                  <span>从哪个目录开始</span>
+                  <div class="input-row">
+                    <input id="sw-root" placeholder="选择要扫描的目录">
+                    <button class="btn" id="sw-btnPickRoot">选择…</button>
+                  </div>
+                </label>
+                <div class="row3">
+                  <label class="field">
+                    <span>只列出大于</span>
+                    <select id="sw-minSize">
+                      <option value="1048576">1 MB</option>
+                      <option value="10485760">10 MB</option>
+                      <option value="104857600">100 MB</option>
+                      <option value="0">不过滤（可能很多）</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>最大深度</span>
+                    <select id="sw-maxDepth">
+                      <option value="0">不限</option>
+                      <option value="4">4 层</option>
+                      <option value="6">6 层</option>
+                      <option value="8">8 层</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span>时间上限</span>
+                    <select id="sw-maxSeconds">
+                      <option value="120">2 分钟</option>
+                      <option value="300" selected>5 分钟</option>
+                      <option value="900">15 分钟</option>
+                    </select>
+                  </label>
+                </div>
+                <p class="soft">全量扫描会一个目录一个目录走，命中体积门槛的文件才进列表；系统目录、程序目录、.git 直接跳过。</p>
+              </div>
+
+              <button class="btn btn-primary btn-lg" id="sw-btnScan">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+                开始扫描
+              </button>
+            </div>
+
+            <aside class="col aside">
+              <h2>为什么说它温和</h2>
+              <ul class="points">
+                <li><b>不读内容</b><span>只看大小、时间、属性，不打开任何文件</span></li>
+                <li><b>单线程顺序走</b><span>并发遍历只会让磁盘寻道更乱</span></li>
+                <li><b>后台优先级</b><span>扫描期间进程降到后台 I/O，前台不卡</span></li>
+                <li><b>主动让路</b><span>每 600 个条目停 4 毫秒</span></li>
+                <li><b>不跨出去</b><span>不跟符号链接，不碰别的盘和网络路径</span></li>
+                <li><b>三重上限</b><span>深度、条目、时间到点就停，也随时能取消</span></li>
+              </ul>
+            </aside>
+          </div>
+        </section>
+
+        <!-- 扫描中 -->
+        <section class="scanning" id="sw-scanning" hidden>
+          <div class="scan-head">
+            <div class="pulse"></div>
+            <div class="scan-title">
+              <strong id="sw-scanTitle">正在扫描…</strong>
+              <p id="sw-scanCurrent">—</p>
+            </div>
+            <button class="btn" id="sw-btnCancel">取消扫描</button>
+          </div>
+          <div class="track"><i id="sw-scanBar"></i></div>
+          <div class="scan-stats">
+            <div><span id="sw-lbl1">已遍历条目</span><b id="sw-sEntries">0</b></div>
+            <div><span id="sw-lbl2">文件</span><b id="sw-sFiles">0</b></div>
+            <div><span id="sw-lbl3">累计体积</span><b id="sw-sBytes">0</b></div>
+            <div><span>用时</span><b id="sw-sTime">0 s</b></div>
+          </div>
+          <p class="soft">可以随时取消；取消前的扫描结果会保留。</p>
+        </section>
+
+        <!-- 结果 -->
+        <section class="results" id="sw-results" hidden>
+          <aside class="cats">
+            <div class="cats-head">类目</div>
+            <div id="sw-catList"></div>
+          </aside>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div class="sum" id="sw-sum">—</div>
+              <div class="panel-tools">
+                <label class="check"><input type="checkbox" id="sw-pickAll"> 全选当前</label>
+                <select id="sw-sort" class="mini">
+                  <option value="size">按体积排序</option>
+                  <option value="time">按修改时间</option>
+                </select>
+                <div class="menu-wrap" id="sw-exportWrap">
+                  <button class="btn btn-sm" id="sw-btnExport">导出</button>
+                  <div class="menu" id="sw-exportMenu" hidden>
+                    <button data-fmt="json">JSON（含类目汇总）</button>
+                    <button data-fmt="csv">CSV（Excel 可开）</button>
+                  </div>
+                </div>
+                <button class="btn btn-sm" id="sw-btnRescan">重新扫描</button>
+              </div>
+            </div>
+
+            <div class="notice" id="sw-notice" hidden></div>
+
+            <div class="table">
+              <div class="thead">
+                <span class="c-check"></span>
+                <span class="c-path">文件</span>
+                <span class="c-size">大小</span>
+                <span class="c-time">修改时间</span>
+              </div>
+              <div class="tbody" id="sw-rows"></div>
+            </div>
+            <button class="more" id="sw-more" hidden>显示更多</button>
+          </div>
+        </section>
+      </div>
+
+      <footer class="actionbar" id="sw-actionbar" hidden>
+        <div class="sel" id="sw-selInfo">还没有选择文件</div>
+        <div class="bar-actions">
+          <button class="btn" id="sw-btnClear">清空选择</button>
+          <button class="btn btn-danger" id="sw-btnClean" disabled>清理选中项</button>
+        </div>
+      </footer>
+
+      <!-- 确认 -->
+      <div class="modal" id="sw-confirm" hidden>
+        <div class="modal-card">
+          <header class="modal-head">
+            <strong>确认清理</strong>
+            <button class="icon-btn" id="sw-confirmClose">✕</button>
+          </header>
+          <div class="modal-body">
+            <div class="big-number">
+              <b id="sw-cCount">0</b> 个文件
+              <span id="sw-cSize" class="big-size">0 B</span>
+            </div>
+            <div class="c-cats" id="sw-cCats"></div>
+            <div class="warn">
+              这些文件会被<b>移到回收站</b>，可以从回收站还原；正在被程序使用的文件会清理失败，不影响其它文件。
+            </div>
+            <label class="check big"><input type="checkbox" id="sw-cAgree"> 我确认这些文件不再需要</label>
+            <div id="sw-cTypeBox" hidden>
+              <label class="field">
+                <span>这次数量较大，请输入「清理」二字继续</span>
+                <input id="sw-cType" placeholder="清理" autocomplete="off">
+              </label>
+            </div>
+          </div>
+          <footer class="modal-foot">
+            <span class="grow"></span>
+            <button class="btn" id="sw-cCancel">取消</button>
+            <button class="btn btn-danger" id="sw-cOk" disabled>确认清理</button>
+          </footer>
+        </div>
+      </div>
+
+      <!-- 结果报告 -->
+      <div class="modal" id="sw-report" hidden>
+        <div class="modal-card">
+          <header class="modal-head">
+            <strong>清理结果</strong>
+            <button class="icon-btn" id="sw-reportClose">✕</button>
+          </header>
+          <div class="modal-body">
+            <div class="report-grid">
+              <div class="stat"><span>已清理</span><b id="sw-rDeleted">0</b></div>
+              <div class="stat"><span>释放空间</span><b id="sw-rFreed">0 B</b></div>
+              <div class="stat warn-stat"><span>失败</span><b id="sw-rFailed">0</b></div>
+            </div>
+            <div id="sw-rErrors" class="errors" hidden>
+              <div class="errors-head">失败明细</div>
+              <div class="errors-body" id="sw-rErrorList"></div>
+            </div>
+            <p class="soft">可以在回收站里还原。想看释放效果，点「重新扫描」再扫一次。</p>
+          </div>
+          <footer class="modal-foot">
+            <span class="grow"></span>
+            <button class="btn" id="sw-rRescan">重新扫描</button>
+            <button class="btn btn-primary" id="sw-rDone">完成</button>
+          </footer>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 重复文件（源 DupFinder） ================= -->
+    <section class="view" id="view-dup" data-view="dup" hidden>
+      <div class="view-bar">
+        <div class="bar-right">
+          <span class="stat-chip" id="dp-chipWaste" hidden></span>
+          <button class="btn" id="dp-btnVault">隔离区</button>
+          <button class="btn btn-primary" id="dp-btnScan">开始查找</button>
+        </div>
+      </div>
+
+      <div class="main" id="dp-main">
+        <section class="panel" id="dp-panel">
+          <div class="field-row">
+            <label class="field grow">
+              <span>要查找的目录</span>
+              <div class="input-row">
+                <input id="dp-root" placeholder="例如 F:\Downloads" spellcheck="false">
+                <button class="btn" id="dp-btnPick">选择…</button>
+              </div>
+            </label>
+            <label class="field">
+              <span>最小文件大小（字节）</span>
+              <input id="dp-minSize" inputmode="numeric" value="1">
+            </label>
+          </div>
+
+          <div class="opts">
+            <label class="check"><input type="checkbox" id="dp-optCustom"> 自定义排除目录</label>
+            <textarea id="dp-excludes" rows="3" spellcheck="false" hidden></textarea>
+          </div>
+
+          <div class="progress" id="dp-progress" hidden>
+            <div class="bar-track"><div class="bar-fill" id="dp-barFill"></div></div>
+            <div class="progress-meta">
+              <span id="dp-phase">准备中</span>
+              <span id="dp-counter">0 / 0</span>
+              <button class="btn btn-sm" id="dp-btnCancel">取消</button>
+            </div>
+            <p class="current" id="dp-current"></p>
+          </div>
+
+          <div class="summary" id="dp-summary" hidden></div>
+        </section>
+
+        <p class="empty" id="dp-empty">选一个目录，点「开始查找」。</p>
+
+        <section id="dp-groups"></section>
+      </div>
+
+      <!-- 底部操作条 -->
+      <div class="actionbar" id="dp-actionbar" hidden>
+        <div class="actionbar-text" id="dp-actionText"></div>
+        <div class="actionbar-btns">
+          <button class="btn" id="dp-btnSelectAll">全选可回收</button>
+          <button class="btn" id="dp-btnSelectNone">全不选</button>
+          <button class="btn btn-primary" id="dp-btnQuarantine">移入隔离区</button>
+        </div>
+      </div>
+
+      <!-- 隔离区抽屉 -->
+      <section class="drawer" id="dp-drawer" hidden>
+        <header class="drawer-head">
+          <div class="drawer-title">
+            <strong>隔离区</strong>
+            <span class="drawer-meta" id="dp-drawerMeta"></span>
+          </div>
+          <div class="drawer-actions">
+            <button class="icon-btn" id="dp-drawerClose">✕</button>
+          </div>
+        </header>
+        <div class="drawer-body" id="dp-drawerBody"></div>
+      </section>
+    </section>
+
+    <!-- ================= 下载归档（源 DownloadSorter） ================= -->
+    <section class="view" id="view-sort" data-view="sort" hidden>
+      <div class="view-bar">
+        <div class="watchbox">
+          <span class="watch-label">整理</span>
+          <input id="ds-watch" spellcheck="false" placeholder="C:\Users\你\Downloads">
+          <button class="btn btn-sm" id="ds-btnPick">选择…</button>
+        </div>
+        <div class="bar-right">
+          <span class="chip" id="ds-statChip">—</span>
+          <button class="btn" id="ds-btnPlan">预览</button>
+          <button class="btn btn-primary" id="ds-btnApply" disabled>开始归档</button>
+        </div>
+      </div>
+
+      <div class="main" id="ds-main">
+        <aside class="side">
+          <div class="side-block">
+            <div class="side-head">归档规则<span class="muted">按扩展名，从上到下先命中先生效</span></div>
+            <div class="rules" id="ds-rules"></div>
+            <button class="btn btn-sm add-rule" id="ds-btnAddRule">+ 添加规则</button>
+          </div>
+
+          <div class="side-block">
+            <div class="side-head">其它设置</div>
+            <label class="field">
+              <span>没命中任何规则时放到</span>
+              <input id="ds-defaultDir" placeholder="其它">
+            </label>
+            <label class="field">
+              <span>最小年龄（分钟，避免动到正在下载的）</span>
+              <input id="ds-minAge" type="number" min="0" max="1440" value="10">
+            </label>
+            <button class="btn btn-sm" id="ds-btnSaveCfg">保存设置</button>
+          </div>
+
+          <div class="side-block">
+            <div class="side-head">最近归档</div>
+            <div class="runs" id="ds-runs"></div>
+          </div>
+        </aside>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div class="sum" id="ds-sum">点「预览」看看有哪些文件可以归档</div>
+            <div class="panel-tools">
+              <label class="check"><input type="checkbox" id="ds-pickAll"> 全选可归档</label>
+            </div>
+          </div>
+
+          <div class="notice" id="ds-notice" hidden></div>
+
+          <div class="table">
+            <div class="thead">
+              <span></span><span>文件</span><span>大小</span><span>修改时间</span><span>规则</span><span>目标位置</span>
+            </div>
+            <div class="tbody" id="ds-rows"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 确认 -->
+      <div class="modal" id="ds-confirm" hidden>
+        <div class="modal-card">
+          <header class="modal-head"><strong>确认归档</strong><button class="icon-btn" id="ds-cClose">✕</button></header>
+          <div class="modal-body">
+            <div class="big"><b id="ds-cCount">0</b> 个文件 <span id="ds-cSize" class="big-size">0 B</span></div>
+            <div class="warn">
+              文件会被<b>移动</b>到下载目录下的子文件夹里，不会删除、不会覆盖同名文件。
+              移动后可以在「最近归档」里一键撤销。
+            </div>
+            <label class="check"><input type="checkbox" id="ds-cAgree"> 我知道这些文件会离开下载目录</label>
+          </div>
+          <footer class="modal-foot">
+            <span class="grow"></span>
+            <button class="btn" id="ds-cCancel">取消</button>
+            <button class="btn btn-primary" id="ds-cOk" disabled>确认归档</button>
+          </footer>
+        </div>
+      </div>
+
+      <!-- 结果 -->
+      <div class="modal" id="ds-report" hidden>
+        <div class="modal-card">
+          <header class="modal-head"><strong>归档结果</strong><button class="icon-btn" id="ds-rClose">✕</button></header>
+          <div class="modal-body">
+            <div class="report-grid">
+              <div class="stat"><span>已移动</span><b id="ds-rMoved">0</b></div>
+              <div class="stat"><span>合计体积</span><b id="ds-rBytes">0 B</b></div>
+              <div class="stat warn-stat"><span>跳过/失败</span><b id="ds-rFailed">0</b></div>
+            </div>
+            <div class="errors" id="ds-rErrors" hidden>
+              <div class="errors-head">未处理明细</div>
+              <div class="errors-body" id="ds-rErrorList"></div>
+            </div>
+            <p class="soft" id="ds-rHint">可以在左侧「最近归档」里撤销这次操作。</p>
+          </div>
+          <footer class="modal-foot">
+            <span class="grow"></span>
+            <button class="btn" id="ds-rUndo">撤销这次归档</button>
+            <button class="btn btn-primary" id="ds-rDone">完成</button>
+          </footer>
+        </div>
+      </div>
+
+      <!-- 撤销结果 -->
+      <div class="modal" id="ds-undoReport" hidden>
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="undoTitle">
+          <header class="modal-head"><strong id="undoTitle">撤销结果</strong><button class="icon-btn" id="ds-uClose" aria-label="关闭">✕</button></header>
+          <div class="modal-body">
+            <p class="soft" id="ds-uSummary"></p>
+            <div class="errors">
+              <div class="errors-body" id="ds-uItems"></div>
+            </div>
+          </div>
+          <footer class="modal-foot">
+            <span class="grow"></span>
+            <button class="btn btn-primary" id="ds-uDone">完成</button>
+          </footer>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<script src="/static/webkit.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
