@@ -17,7 +17,7 @@
 |---|---|---|
 | **P0-1** | 端口归属：以进程为准，禁掉 Windows 双绑定 | ✅ 已修并验证 |
 | **A** | 配置中心（快照 / 对比 / 还原） | ✅ 已并入控制台 |
-| **B** | 重复文件查找（隔离区可撤销） | ✅ 已落成独立工具 `tools/DupFinder` |
+| **B** | 重复文件查找（隔离区可撤销） | ✅ 已落成独立工具 `tools/DupFinder`（后来并入 `tools/DiskMate`） |
 | **C** | 多日志聚合 | ✅ 已并入控制台 |
 | **P0-2** | 前端母本（webkit） | ✅ 公共代码从 6 份变 1 份 |
 | **P0-3** | 自研工具测试 | ✅ 192 个测试，抓出 4 个真 bug |
@@ -35,7 +35,7 @@ SnippetBox 工具卡、WatchProgress 无头输出）。见第 7 节。
 | 层 | 成员 | 技术形态 | 成熟度 |
 |---|---|---|---|
 | 控制台 | `console.py` + `core/` + `web/` | 纯标准库 Python + 原生前端 | 高 |
-| 自研 web 工具 | FileSweep / SpaceMap / DevDoctor / SnippetBox / DownloadSorter | 纯标准库 Python，共用 `core/_kit.py` | 中 |
+| 自研 web 工具 | DiskMate / DevDoctor / SnippetBox | 纯标准库 Python，共用 `core/_kit.py` | 中 |
 | 收纳项目 | LocalTrafficAnalyse | Python + scapy，30 个 MCP 工具 | 很高 |
 | 收纳项目 | WatchProgress | C# / WinForms / .NET 9 | 很高 |
 
@@ -77,7 +77,8 @@ SnippetBox 工具卡、WatchProgress 无头输出）。见第 7 节。
 | `core/manifest.py` | 控制台的端口是清单里的**静态值** |
 | `core/runner.py` | 探活永远按**清单端口**探测；停止时也按清单地址发 `POST /api/quit` |
 
-**实测复现**（外部程序占住 8890 时启动 FileSweep）
+**实测复现**（外部程序占住端口时启动工具；当年是 FileSweep 的 8890，
+合并成 DiskMate 后端口换成 8950，现象一样）
 
 ```
 [外部占用, 不设SO_REUSEADDR]  声明=8890  实际=8891  → 漂移
@@ -212,6 +213,7 @@ python _meta\verify_all.py --only port :: 只跑端口那一套
 | `verify_port.py` | 端口归属：探活 / 停止 / 界面地址都指向真实进程（内部逻辑 + HTTP 接口两段） |
 | `verify_vault.py` | 配置中心：采集 / 快照 / 对比 / 还原 / 越权与坏内容拦截 |
 | `verify_dupfinder.py` | 重复文件：三级比对 / 隔离 / 撤销 / 坏路径拦截 |
+| `verify_disk.py` | 磁盘管家四个模块的端到端：空间图 / 清扫 / 重复文件 / 下载归档 |
 | `verify_logscope.py` | 日志聚合：来源 / 时间线 / 高亮 / 筛选 / 导出 / 移除 |
 
 ---
@@ -231,8 +233,9 @@ python _meta\verify_all.py --only port :: 只跑端口那一套
 
 ### P1-2 工具联动深链
 
-现在 SpaceMap → FileSweep 的联动是**手写的 URL hash**：
+原先 SpaceMap → FileSweep 的联动是**手写的 URL hash**：
 `http://127.0.0.1:8890/#scan=..%2F..%2F..%2FMyApp`
+（合并成 DiskMate 之后，这两个功能在同一个页面的不同标签里，改成直接切标签）
 
 - 清单里加 `links` 字段：`{to, label, action, param}`
 - 由控制台渲染成按钮并拼 URL，替掉各工具各写一份的深链
@@ -462,3 +465,59 @@ PID 完全一致。netstat 保留为没装 psutil 时的退路。
 | CI | 无 | 6 类检查 | — |
 | 一轮轮询的成本 | 58.94 ms | **7.37 ms** | — |
 | 每小时额外 CPU | 84.9 秒 | **10.6 秒** | — |
+
+---
+
+## 11. 第四轮：四个磁盘工具合并成一个
+
+工具箱里的工具越加越多，但其中四个干的是同一件事——**扫磁盘 → 看清楚 → 安全处置**。
+它们各占一个进程、一个端口、一个浏览器标签页，功能却高度重叠。
+
+### 11.1 合了哪四个
+
+| 标签 | 原工具 | 干什么 |
+|---|---|---|
+| 空间图 | SpaceMap | 树形图看磁盘占用，点方块逐层下钻 |
+| 清扫 | FileSweep | 扫缓存与临时文件，确认后进回收站 |
+| 重复文件 | DupFinder | 三级比对找内容相同的文件，移入隔离区可撤销 |
+| 下载归档 | DownloadSorter | 按类型整理下载夹，只移动不覆盖 |
+
+合并后是 `tools/DiskMate`：一个进程、一个端口（8950）、界面里一页四个标签。
+`DevDoctor`（环境体检）和 `SnippetBox`（命令面板）不碰文件，保持独立。
+
+### 11.2 为什么能合
+
+- **同一套扫描基础设施**：`set_background_priority`（后台 I/O 优先级）在三家的
+  scanner 里各抄了一份，合并后收进 `core/common.py`
+- **同一个模式**：扫描 → 分析 → 安全处置（回收站 / 隔离区 / 可撤销）
+- **同一个模板**：每个工具都是 `xxx.py` + `core/` + `web/` + `tests/`
+
+### 11.3 合并要处理的四件事
+
+1. **接口同名**：四个工具都有 `/api/scan`、`/api/status`、`/api/reveal`。
+   合并后一律加命名空间前缀：`/api/sweep/*` `/api/map/*` `/api/dup/*` `/api/sort/*`，
+   通用的 `/api/status` `/api/pick-folder` `/api/reveal` `/api/quit` 保持原名。
+2. **类名撞车**：三家的 scanner 主类都叫 `ScanJob`。改成
+   `ScanJob`（清扫）/ `TreeScanJob`（空间图）/ `DupScanJob`（重复文件）。
+3. **路径层级下沉**：`rules.py` 与 `config.py` 用 `parents[1]` 定位工具目录，
+   进了子包后要改成 `parents[2]`，否则锁死规则与配置文件路径全错。
+4. **前端合一个文件**：`app.js` 必须是单文件——冒烟测试只按
+   `webkit.js` → `app.js` 顺序加载，拆开等于没加载。四个模块各自 IIFE 包起来，
+   切走的标签要停掉自己的轮询。
+
+### 11.4 安全底线一条没放松
+
+- 清扫：清理要 `confirm=true`，路径要在**本次扫描结果**里、`scanId` 对得上，
+  删的一律进回收站
+- 重复文件：隔离要 `confirm=true`，路径要在**本次扫描结果**里，隔离区可撤销
+- 下载归档：只移动不覆盖，同名自动改名，撤销按批次号回退
+- 工具自身目录与 SomeTools 根目录在清扫时仍然锁死
+
+### 11.5 验证
+
+新增 `_meta/verify_disk.py`：四个模块的端到端回归共 38 项，已接入 `verify_all.py`。
+脚本会改工具的运行时数据（`sorter.json`、隔离区），所以自带备份还原——
+跑完这两个文件与跑之前逐字节一致。
+
+旧四个目录已移出仓库，历史存档在 `.legacy-bundles/`（四个 git bundle，已校验有效）。
+
