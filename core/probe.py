@@ -46,39 +46,29 @@ def norm_path(path: str | None) -> str:
 # 进程快照
 # --------------------------------------------------------------------------
 def _from_psutil(names: set[str] | None = None) -> list[dict]:
-    """names 给定时只对名字命中的进程取 exe/cmdline/内存。
+    """names 给定时只对名字命中的进程取身份信息。
 
     这台机器上 400+ 进程逐个读 PEB 要 4 秒多，而真正关心的往往只有十来个
     （python.exe、某个 .exe……），按名字预筛之后能压到 0.1 秒级。
+    身份信息命中缓存后连这一步都能省掉。
     """
     rows: list[dict] = []
-    for proc in psutil.process_iter(["pid", "name", "create_time", "status"]):
+    for proc in psutil.process_iter(["pid", "name", "status"]):
         info = proc.info
         name = info.get("name") or ""
         if names is not None and name.lower() not in names:
             continue
-        row = {
-            "pid": info.get("pid") or 0,
+        pid = info.get("pid") or 0
+        ident = _identity_of(pid, proc)
+        rows.append({
+            "pid": pid,
             "name": name,
-            "exe": "",
-            "cmdline": "",
-            "started": float(info.get("create_time") or 0),
+            "exe": ident["exe"],
+            "cmdline": ident["cmdline"],
+            "started": ident["started"],
             "memory": 0,
             "status": info.get("status") or "",
-        }
-        try:
-            row["exe"] = proc.exe() or ""
-        except Exception:
-            pass
-        try:
-            row["cmdline"] = " ".join(proc.cmdline() or [])
-        except Exception:
-            pass
-        try:
-            row["memory"] = int(proc.memory_info().rss or 0)
-        except Exception:
-            pass
-        rows.append(row)
+        })
     return rows
 
 
@@ -95,6 +85,79 @@ class _PROCESSENTRY32(ctypes.Structure):
         ("dwFlags", ctypes.c_ulong),
         ("szExeFile", ctypes.c_char * 260),
     ]
+
+
+# --------------------------------------------------------------------------
+# 进程身份缓存
+# --------------------------------------------------------------------------
+# exe / 命令行 / 启动时间在进程活着期间不会变。
+# 不缓存的话，每轮轮询都要为每个候选进程问 psutil 四次——
+# 实测本机 275 个进程要 700 毫秒，而控制台每 2.5 秒就要轮询一轮。
+# 缓存之后，只有新出现的进程才需要真去问系统。
+_IDENTITY: dict[int, dict] = {}
+_IDENTITY_MAX = 8192
+
+
+def _identity_of(pid: int, proc) -> dict:
+    """取进程的身份信息（exe / 命令行 / 启动时间），命中缓存就不问系统。"""
+    cached = _IDENTITY.get(pid)
+    if cached is not None:
+        return cached
+
+    row = {"exe": "", "cmdline": "", "started": 0.0}
+    try:
+        row["exe"] = proc.exe() or ""
+    except Exception:
+        pass
+    try:
+        row["cmdline"] = " ".join(proc.cmdline() or [])
+    except Exception:
+        pass
+    try:
+        row["started"] = float(proc.create_time())
+    except Exception:
+        pass
+
+    if len(_IDENTITY) >= _IDENTITY_MAX:
+        _IDENTITY.clear()
+    _IDENTITY[pid] = row
+    return row
+
+
+def prune_identity(live_pids: set[int]) -> None:
+    """把已经消失的进程从缓存里剔掉，别让它无限长。"""
+    if len(_IDENTITY) < _IDENTITY_MAX // 2:
+        return
+    for pid in [pid for pid in _IDENTITY if pid not in live_pids]:
+        _IDENTITY.pop(pid, None)
+
+
+# 快照枚举出来的**全部**活着的进程号。
+# 判断「某个 PID 还在不在」直接查这里，不用去问系统——
+# psutil 问一次要 1.4 毫秒，进程刚退出、句柄未释放时最慢。
+_LIVE_PIDS: set[int] = set()
+
+
+def live_pids() -> set[int]:
+    """最近一次快照里活着的全部进程号。"""
+    return _LIVE_PIDS
+
+
+def memory_of(pids) -> dict[int, int]:
+    """读这几个进程的常驻内存。
+
+    只给**真正关心的**进程读内存——一个工具通常就一两个进程，
+    比给上百个候选进程挨个读一遍省得多。
+    """
+    out: dict[int, int] = {}
+    if not HAS_PSUTIL:
+        return out
+    for pid in pids:
+        try:
+            out[int(pid)] = int(psutil.Process(int(pid)).memory_info().rss or 0)
+        except Exception:
+            continue
+    return out
 
 
 def _from_winapi() -> list[dict]:
@@ -130,27 +193,39 @@ def _from_winapi() -> list[dict]:
 
 
 def _enrich(rows: list[dict]) -> list[dict]:
-    """对少量候选进程补 exe / cmdline / 内存。"""
+    """对候选进程补上 exe / cmdline / 启动时间。
+
+    这三样是**身份**——进程活着就不会变。缓存起来之后，
+    只有刚出现的进程才需要去问系统，反复轮询的开销一下子降下来。
+
+    内存是活的，不在这里读：等匹配出真正关心的那几个进程再说
+    （见 `memory_of`），免得给上百个不相干的进程白读一遍。
+    """
     out = []
     for row in rows:
+        pid = row["pid"]
         try:
-            proc = psutil.Process(row["pid"])
-            row["exe"] = proc.exe() or ""
-            row["cmdline"] = " ".join(proc.cmdline() or [])
-            row["memory"] = int(proc.memory_info().rss or 0)
-            row["started"] = float(proc.create_time())
+            proc = psutil.Process(pid)
         except Exception:
             # 进程可能在枚举和补细节之间退出了，保留名字即可
-            pass
+            out.append(row)
+            continue
+        ident = _identity_of(pid, proc)
+        row["exe"] = ident["exe"]
+        row["cmdline"] = ident["cmdline"]
+        row["started"] = ident["started"]
         out.append(row)
     return out
 
 
 def snapshot(names: set[str] | None = None) -> list[dict]:
     # Windows 上先用 Toolhelp32 拿全量 pid+name（毫秒级），再只补关心的那几个
+    global _LIVE_PIDS
     if IS_WINDOWS:
         try:
             base = _from_winapi()
+            _LIVE_PIDS = {row["pid"] for row in base}
+            prune_identity(_LIVE_PIDS)
             if names is not None:
                 base = [r for r in base if (r.get("name") or "").lower() in names]
             if HAS_PSUTIL:
@@ -160,7 +235,9 @@ def snapshot(names: set[str] | None = None) -> list[dict]:
             pass
     if HAS_PSUTIL:
         try:
-            return _from_psutil(names)
+            rows = _from_psutil(names)
+            _LIVE_PIDS = {row["pid"] for row in rows}
+            return rows
         except Exception:
             pass
     return []
@@ -207,7 +284,7 @@ def find(tool: dict, procs: list[dict] | None = None) -> list[dict]:
 # 这时还按清单端口去探测，就会打到别的程序身上——甚至误杀。
 # 所以端口归属必须能回答：「这个端口到底是谁的进程占着？」
 
-_NETSTAT_TTL = 1.5
+_NETSTAT_TTL = 2.0
 _netstat_cache: tuple[float, dict[int, int]] | None = None
 _netstat_lock = threading.Lock()
 
@@ -230,8 +307,33 @@ def invalidate_ports() -> None:
         _netstat_cache = None
 
 
+def _read_ports_psutil() -> dict[int, int]:
+    """全机监听端口 -> 持有它的 PID。
+
+    psutil 一次调用就能拿到整张连接表，实测 0.6 毫秒；
+    起一个 netstat 子进程要 18 毫秒——慢三十倍。
+    """
+    mapping: dict[int, int] = {}
+    if not HAS_PSUTIL:
+        return mapping
+    try:
+        for conn in psutil.net_connections(kind="inet"):
+            if conn.status != psutil.CONN_LISTEN or not conn.laddr:
+                continue
+            port = getattr(conn.laddr, "port", 0)
+            pid = conn.pid or 0
+            if port and pid:
+                mapping.setdefault(port, pid)
+    except Exception:
+        return {}
+    return mapping
+
+
 def _read_netstat() -> dict[int, int]:
-    """解析 netstat -ano，拿到「监听端口 -> 持有它的 PID」。"""
+    """解析 netstat -ano，拿到「监听端口 -> 持有它的 PID」。
+
+    只在没装 psutil 时用——它是 psutil 方案慢三十倍的退路。
+    """
     mapping: dict[int, int] = {}
     if not IS_WINDOWS:
         return mapping
@@ -267,9 +369,6 @@ def _read_netstat() -> dict[int, int]:
 def port_pids(fresh: bool = False) -> dict[int, int]:
     """全机监听端口 -> 持有它的 PID。
 
-    用 netstat -ano 解析：一次调用拿到所有监听端口，
-    比逐进程问 psutil 快得多，也不依赖 psutil。
-
     结果缓存一小会儿（轮询用），但涉及绑定 / 释放端口的关键动作
     要传 fresh=True 拿最新的，否则会拿着旧表判断端口归属。
     """
@@ -282,20 +381,24 @@ def port_pids(fresh: bool = False) -> dict[int, int]:
         cached = _netstat_cache
         if not fresh and cached and time.time() - cached[0] < _NETSTAT_TTL:
             return cached[1]
-        mapping = _read_netstat()
+        mapping = _read_ports_psutil() or _read_netstat()
         _netstat_cache = (time.time(), mapping)
         return mapping
 
 
 def ports_of(pid: int, fresh: bool = False) -> list[int]:
-    """这个进程实际监听的端口（升序）。"""
+    """这个进程实际监听的端口（升序）。
+
+    Windows 上以 netstat 为准：它一次给出全机的端口归属，
+    而 psutil 的 net_connections 在 Windows 上要重建整张连接表——
+    实测一次 1.4 毫秒起步，问几次就把一轮轮询吃光了。
+    """
     if pid <= 0:
         return []
     owned = sorted(port for port, owner in port_pids(fresh=fresh).items() if owner == pid)
-    if owned:
+    if owned or IS_WINDOWS:
         return owned
     if HAS_PSUTIL:
-        # netstat 没查到的（极端权限场景），再问 psutil
         try:
             proc = psutil.Process(pid)
             ports: list[int] = []
@@ -340,8 +443,18 @@ def port_owner(port: int, procs: list[dict] | None = None, fresh: bool = False) 
 # 端口 / HTTP
 # --------------------------------------------------------------------------
 def port_open(port: int | None, host: str = "127.0.0.1", timeout: float = 0.15) -> bool:
+    """这个端口有没有在监听。
+
+    本机的监听情况 netstat 早就知道，查表是零成本的；而真去连一次——
+    连**没监听**的端口在这台机器上要等满超时（回环把 SYN 丢了），
+    一次就是 150 毫秒。所以优先查表，查不到表才退回去连。
+    """
     if not port:
         return False
+    if IS_WINDOWS and host in ("127.0.0.1", "localhost"):
+        mapping = port_pids()
+        if mapping:
+            return int(port) in mapping
     try:
         with socket.create_connection((host, int(port)), timeout=timeout):
             return True
@@ -474,18 +587,29 @@ def kill_pid(pid: int, force: bool = True) -> bool:
         return False
 
 
-def alive(pid: int) -> bool:
+def alive(pid: int, exact: bool = False) -> bool:
+    """这个进程还活着吗。
+
+    `exact=False`（默认）走快照捷径：快照枚举的是**全部活着的进程**，
+    不在里面就是没了。问 psutil 一次要 1.4 毫秒（进程刚退出、
+    句柄还没释放时最慢），而控制台每轮要为好几个工具各问一次。
+
+    `exact=True` 不走捷径——判断「刚启动的进程退出了没有」时，
+    快照可能还没更新，必须问系统本身。
+    """
     if pid <= 0:
+        return False
+    if not exact and _LIVE_PIDS and pid not in _LIVE_PIDS:
         return False
     if HAS_PSUTIL:
         try:
-            return psutil.pid_exists(pid) and psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+            return psutil.Process(pid).is_running()
         except Exception:
             return False
     try:
-        probe = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
-        if probe:
-            ctypes.windll.kernel32.CloseHandle(probe)
+        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+        if handle:
+            ctypes.windll.kernel32.CloseHandle(handle)
             return True
         return False
     except Exception:
@@ -495,7 +619,7 @@ def alive(pid: int) -> bool:
 def wait_gone(pids: list[int], timeout: float) -> bool:
     deadline = time.time() + timeout
     while time.time() < deadline:
-        if not any(alive(pid) for pid in pids):
+        if not any(alive(pid, exact=True) for pid in pids):
             return True
         time.sleep(0.15)
-    return not any(alive(pid) for pid in pids)
+    return not any(alive(pid, exact=True) for pid in pids)

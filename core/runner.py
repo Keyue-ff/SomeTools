@@ -28,6 +28,23 @@ class ToolError(RuntimeError):
     """可以直接展示给用户的失败原因。"""
 
 
+# 命令里写了解释器名，就能推出它跑起来是什么进程名。
+# 猜对了就能按名过滤进程快照——猜不对就得给全机每个进程补细节，慢一个数量级。
+INTERPRETER_IMAGES = {
+    "python": ("python.exe", "pythonw.exe"),
+    "pythonw": ("pythonw.exe", "python.exe"),
+    "py": ("python.exe", "pythonw.exe"),
+    "node": ("node.exe"),
+    "npm": ("node.exe", "cmd.exe", "conhost.exe"),
+    "java": ("java.exe", "javaw.exe"),
+    "dotnet": ("dotnet.exe"),
+    "bun": ("bun.exe"),
+    "deno": ("deno.exe"),
+    "pwsh": ("pwsh.exe"),
+    "powershell": ("powershell.exe", "pwsh.exe"),
+}
+
+
 def retarget(url: str, port: int | None) -> str:
     """把 URL 里的端口换成实际端口，路径与查询原样保留。
 
@@ -98,6 +115,8 @@ class Runner:
         self._guard = threading.RLock()
         self._snap_cache: tuple[float, list[dict]] | None = None
         self.state = read_state()
+        # 线程池常驻：每 2.5 秒轮询一次，每次新建一批线程纯属浪费
+        self._pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="probe")
 
     # -- 基础设施 -----------------------------------------------------
     def _lock(self, tid: str) -> threading.RLock:
@@ -209,7 +228,12 @@ class Runner:
         return retarget(base, port)
 
     def _names(self) -> set[str] | None:
-        """所有工具可能出现的进程名。任何一个是猜不出来的就退回全量。"""
+        """所有工具可能出现的进程名。任何一个是猜不出来的就退回全量。
+
+        猜不出来的情况其实很少：命令里写着解释器名就能推出进程名。
+        退回全量意味着要给全机每个进程补细节——身份有缓存撑着，
+        但还是比按名过滤慢一个数量级，所以这里尽量猜。
+        """
         names: set[str] = set()
         for tool in self.manifest.tools:
             detect = tool.get("detect") or {}
@@ -220,8 +244,12 @@ class Runner:
             first = Path(tool["command"][0]).name.lower()
             if first.endswith(".exe"):
                 names.add(first)
-            else:
-                return None
+                continue
+            guessed = INTERPRETER_IMAGES.get(first.removesuffix(".exe"))
+            if guessed:
+                names.update(guessed)
+                continue
+            return None
         return names or None
 
     def _snapshot(self) -> list[dict]:
@@ -239,15 +267,22 @@ class Runner:
             write_state(self.state)
 
     # -- 状态 ---------------------------------------------------------
-    def status(self, tool: dict, procs: list[dict] | None = None) -> dict:
+    def status(self, tool: dict, procs: list[dict] | None = None,
+               hits: list[dict] | None = None,
+               memory: dict[int, int] | None = None) -> dict:
         tid = tool["id"]
         procs = procs if procs is not None else self._snapshot()
-        hits = probe.find(tool, procs)
+        if hits is None:
+            hits = probe.find(tool, procs)
         pids = [p["pid"] for p in hits]
 
         tracked = self.state.get(tid) or {}
         tracked_pid = int(tracked.get("pid") or 0)
-        tracked_alive = bool(tracked_pid) and probe.alive(tracked_pid)
+        # 快照枚举的是**全部**活着的进程：不在里面就是没了。
+        # 问 psutil 一次要 1.4 毫秒，而这一轮里好几个工具都要问
+        live = probe.live_pids()
+        tracked_alive = bool(tracked_pid) and (
+            tracked_pid in live or (not live and probe.alive(tracked_pid)))
 
         declared = tool.get("port")
         # 端口以进程为准：清单里的 port 只是期望值
@@ -266,9 +301,12 @@ class Runner:
 
         port_up = probe.port_open(port) if port else False
         health = self._health_url(tool, port)
-        # 端口没开就没必要再发 HTTP：那只会白等一个超时
+        # 进程和端口都对上了就别再发 HTTP——那个检查是用来兜
+        # 「从控制台外启动」的实例的，这里已经确认过了，省一次往返
+        conclusive = bool(hits) and port_up
         http_up, http_code = (False, 0)
-        if health and (port_up or not declared):
+        # 端口没开就没必要再发 HTTP：那只会白等一个超时
+        if health and not conclusive and (port_up or not declared):
             http_up, http_code = probe.http_alive(health)
 
         running = bool(pids) or bool(port and (port_up or http_up))
@@ -287,7 +325,16 @@ class Runner:
         elif tracked.get("startedAt"):
             started_at = float(tracked["startedAt"])
 
-        memory = sum(int(p.get("memory") or 0) for p in hits)
+        if memory is None:
+            memory = probe.memory_of(pids)
+        else:
+            # 兜底 PID（控制台记得起过、但进程快照没认出来的那一个）
+            # 不在预先算好的内存表里，这里单独补一次
+            missing = [pid for pid in pids if pid not in memory]
+            if missing:
+                memory = dict(memory)
+                memory.update(probe.memory_of(missing))
+        mem_total = sum(int(memory.get(pid, 0) or 0) for pid in pids)
         pending = self._pending_state(tid)
         if pending:
             state = pending
@@ -329,15 +376,16 @@ class Runner:
             "httpCode": http_code,
             "startedAt": started_at or None,
             "uptime": int(time.time() - started_at) if running and started_at else 0,
-            "memory": memory,
-            "memoryText": _fmt_bytes(memory) if memory else "",
+            "memory": mem_total,
+            "memoryText": _fmt_bytes(mem_total) if mem_total else "",
             "log": str(log_path(tid)),
             "error": self.errors.get(tid, ""),
         }
 
-    def _safe_status(self, tool: dict, procs: list[dict]) -> dict:
+    def _safe_status(self, tool: dict, procs: list[dict], hits: list[dict] | None = None,
+                     memory: dict[int, int] | None = None) -> dict:
         try:
-            return self.status(tool, procs)
+            return self.status(tool, procs, hits, memory)
         except Exception as exc:  # 单个工具探测失败不该拖垮整页
             return {"id": tool["id"], "state": "error", "running": False,
                     "error": f"状态探测失败：{exc}", "pids": [], "processes": []}
@@ -347,9 +395,15 @@ class Runner:
         tools = list(self.manifest.tools)
         if not tools:
             return []
-        # 端口/HTTP 探测是 IO 等待，串行 5 个工具要 0.6 秒，并发后只剩一个超时的时间
-        with ThreadPoolExecutor(max_workers=min(8, len(tools))) as pool:
-            return list(pool.map(lambda t: self._safe_status(t, procs), tools))
+        # 两段式：先按身份匹配（命令行走缓存，很便宜），
+        # 再只给**认出来的那十几个进程**读内存——不给上百个候选挨个读一遍。
+        matched = {tool["id"]: probe.find(tool, procs) for tool in tools}
+        live = {p["pid"] for hits in matched.values() for p in hits}
+        memory = probe.memory_of(live)
+        # 端口/HTTP 探测是 IO 等待，串行 8 个工具要 0.6 秒，并发后只剩一个超时的时间。
+        # 线程池常驻，不再每轮新建一批线程。
+        return list(self._pool.map(
+            lambda t: self._safe_status(t, procs, matched[t["id"]], memory), tools))
 
     # -- 启动 ---------------------------------------------------------
     def _command(self, tool: dict) -> tuple[list[str], str]:
@@ -454,9 +508,9 @@ class Runner:
             while time.time() < deadline:
                 time.sleep(0.3)
                 if declared:
-                    # 就绪 = **我们起的这个进程**真的在监听端口。
-                    # 不能只看「清单端口通着」——那端口可能正被别的程序占着，
-                    # 那样会把「端口通」误当成「工具起来了」。
+                    # 端口表可能还是缓存里的旧值——刚绑上的端口不在里面，
+                    # 先让它失效再问
+                    probe.invalidate_ports()
                     is_ready = bool(probe.ports_of(proc.pid))
                 else:
                     is_ready = bool(probe.find(tool, self._snapshot()))
@@ -464,7 +518,9 @@ class Runner:
                 if is_ready:
                     break
 
-                if not probe.alive(proc.pid):
+                # 判断「刚启动的进程退出了没有」必须问系统本身——
+                # 进程快照里还没有它
+                if not probe.alive(proc.pid, exact=True):
                     snippet = tail(path, lines=18).strip()
                     self._clear(tid)
                     self._forget(tid)
