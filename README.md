@@ -183,13 +183,22 @@ SomeTools/
 │  ├─ DownloadSorter/        下载归档（按类型整理，可撤销）
 │  └─ DupFinder/             重复文件查找（三级比对 + 隔离区可撤销）
 ├─ _meta/
-│  ├─ kit.py             各工具共用服务外壳的**母本**
+│  ├─ kit.py             各工具共用服务外壳的**母本**（后端）
+│  ├─ webkit.js          各工具共用的前端底座（取令牌、发请求、弹提示）
+│  ├─ webkit.css         各工具共用的前端底座（配色变量、通用零件）
 │  ├─ sync_kit.py        把母本分发下去 / --check 查漂移
-│  └─ verify_all.py      回归验证入口
+│  ├─ ci.py              一次跑完全部检查（本地与 CI 同一套）
+│  ├─ bench.py           性能基准
+│  ├─ check_dup_decls.py 扫前端顶层声明撞名（撞了整页白屏）
+│  └─ tests/
+│     ├─ harness.py      测试脚手架（沙箱一律在 test/ 下面）
+│     └─ frontend_smoke.mjs  前端冒烟测试
 ├─ config/tools.json     工具清单（可手改）
 ├─ logs/<id>.log         每个工具的输出
 ├─ data/state.json       控制台启动过的 PID 记录
 ├─ data/vault/           配置中心的快照
+├─ test/                 破坏性测试的沙箱（跑完就清空）
+├─ tests/                控制台自己的测试
 └─ docs/ROADMAP.md       规划与落地记录
 ```
 
@@ -200,13 +209,15 @@ SomeTools/
 
 ## 回归验证
 
-四套验证覆盖了最容易出事的几处，改完代码跑一遍就知道有没有弄坏：
+192 个测试，覆盖最容易出事的几处。改完代码跑一遍就知道有没有弄坏：
 
 ```bat
-python _meta\verify_all.py              :: 跑全部
-python _meta\verify_all.py --only port  :: 只跑其中一套
-python _meta\bench.py                   :: 性能基准（改前改后同机对比）
+python _meta\ci.py                :: 跑全部检查（本地与 CI 同一套）
+python _meta\verify_all.py        :: 只跑回归验证
+python _meta\bench.py             :: 性能基准
 ```
+
+`ci.py` 依次跑六类检查：编译 / 母本漂移 / 前端声明撞名 / 前端冒烟 / 单元测试 / 回归验证。
 
 | 套件 | 覆盖 |
 |---|---|
@@ -214,6 +225,32 @@ python _meta\bench.py                   :: 性能基准（改前改后同机对�
 | `vault` | 配置中心：快照 / 对比 / 还原，以及越权路径与坏内容的拦截 |
 | `dupfinder` | 重复文件：三级比对 / 隔离 / 撤销 / 坏路径拦截 |
 | `logscope` | 日志聚合：时间线 / 高亮 / 筛选 / 导出 / 移除 |
+
+> **破坏性测试的沙箱在 `F:/Project/SomeTools/test/` 下面。**
+> 会删、挪、覆写文件的测试都在这里开一个以用例命名的子目录，用完自动清掉——
+> 真实的下载夹和工具配置一秒都不碰。约定见 `test/README.md`。
+
+前端还有两道专门的守门：
+
+- `_meta/check_dup_decls.py` —— 扫顶层声明撞名。`const $` 在两个脚本里各声明一次，
+  第二个直接抛 "Identifier has already been declared"，**整页白屏**。
+- `_meta/tests/frontend_smoke.mjs` —— 用 Node 把 `webkit.js` + `app.js` 真加载一遍，
+  跑完 `boot()`，抓「页面一加载就炸」这类问题。
+
+---
+
+## 前端的公共部分只有一份
+
+各工具的界面外壳（取令牌、发请求、弹提示、建元素、格式化、配色变量、按钮与输入框）
+都收在 `_meta/webkit.js` 与 `_meta/webkit.css` 两个母本里，
+`sync_kit.py` 负责分发到各工具，`--check` 一次查全部漂移。
+
+改一处就行，不用再改六个地方。各工具自己的品牌色、logo 渐变、布局与组件都留在原处。
+
+```bat
+python _meta\sync_kit.py --check    :: 查漂移（CI 里跑这个）
+python _meta\sync_kit.py            :: 同步下去
+```
 
 ---
 
