@@ -1,0 +1,61 @@
+name: 工具箱检查
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  checks:
+    # 工具是 Windows 专属的（进程识别、WM_CLOSE、注册表自启都依赖 Win32），
+    # 所以只在 Windows 上跑
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 装依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest
+
+      - name: 跑全部检查
+        # 编译 / 母本漂移 / 声明撞名 / 前端冒烟 / 单元测试 / 回归验证
+        run: python _meta/ci.py
+
+      - name: 清理测试沙箱
+        if: always()
+        run: python _meta/tests/harness.py --clean
+
+      - name: 上传测试沙箱
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-sandbox
+          path: test/
+          retention-days: 3
+          if-no-files-found: ignore
+
+# ---------------------------------------------------------------------------
+# 关于 tools/ 目录
+#
+# 工具箱自研的几个工具（FileSweep / SpaceMap / DevDoctor / SnippetBox /
+# DownloadSorter / DupFinder）各自是**独立的仓库**，在根仓库里是被 gitignore
+# 掉的。所以这个工作流默认跑不到它们那边的检查。
+#
+# 要在 CI 里连工具一起查，有两条路：
+#   1. 把工具的仓库地址填进下面的 TOOLS 列表，逐个 clone 出来再跑
+#   2. 每个工具仓库自己配一份 CI（见 tools/<Tool>/.github/workflows/tests.yml），
+#      各自跑自己的 pytest
+#
+# 本地想一次跑完：python _meta/ci.py
+# ---------------------------------------------------------------------------
