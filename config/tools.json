@@ -281,6 +281,47 @@
       "autoStart": false,
       "order": 6,
       "origin": "builtin"
+    },
+    {
+      "id": "dup-finder",
+      "name": "重复文件查找",
+      "summary": "三级比对找出内容相同的文件，移入隔离区可撤销",
+      "kind": "web",
+      "dir": "F:/Project/SomeTools/tools/DupFinder",
+      "command": [
+        "python",
+        "dupfinder.py",
+        "--no-browser",
+        "--port",
+        "8940"
+      ],
+      "open": "http://127.0.0.1:8940/",
+      "port": 8940,
+      "health": "http://127.0.0.1:8940/api/status",
+      "detect": {
+        "path": "",
+        "image": [
+          "python.exe",
+          "pythonw.exe"
+        ],
+        "cmdline": "dupfinder.py"
+      },
+      "stop": {
+        "mode": "quit",
+        "endpoint": "/api/quit",
+        "meta": "app-token",
+        "timeout": 10
+      },
+      "readyTimeout": 12,
+      "tags": [
+        "磁盘",
+        "清理"
+      ],
+      "color": "indigo",
+      "enabled": true,
+      "autoStart": false,
+      "order": 7,
+      "origin": "builtin"
     }
   ]
 }

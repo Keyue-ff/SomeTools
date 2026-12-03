@@ -15,6 +15,7 @@
 | 环境体检 | `DevDoctor/` | `python doctor.py` | 8910 | 纯标准库 | `config.json`（项目目录） |
 | 命令面板 | `SnippetBox/` | `python snippetbox.py` | 8920 | 纯标准库 | `snippets.json`（命令卡片） |
 | 下载归档 | `DownloadSorter/` | `python sorter.py` | 8930 | 纯标准库 | `sorter.json`（规则与归档记录） |
+| 重复文件查找 | `DupFinder/` | `python dupfinder.py` | 8940 | 纯标准库 | `quarantine/`（隔离区与批次记录） |
 
 > 8765 是本地流量分析自己的默认端口，不在 89xx 工具段里——改它要连带改它的配置和防火墙规则，所以保持原样。
 

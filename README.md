@@ -1,5 +1,7 @@
 # SomeTools · 总控制台
 
+> 📋 优化路线与新工具规划见 **[docs/ROADMAP.md](docs/ROADMAP.md)** —— 含一个已实测的端口误判缺陷、重复度量化与 6 个新工具提案。
+
 把散落在 `F:\Project` 下的自建工具收进一个面板，一键启动 / 停止 / 看状态 / 翻日志。
 控制台本身零依赖（只要 Python 3.10+），工具是「声明」进 `config/tools.json` 的——
 以后再加十个工具，也只是往清单里加十条记录，不用改一行控制台代码。
@@ -15,6 +17,7 @@
 | 环境体检 | `tools\DevDoctor` | `python doctor.py --no-browser --port 8910` |
 | 命令面板 | `tools\SnippetBox` | `python snippetbox.py --no-browser --port 8920` |
 | 下载归档 | `tools\DownloadSorter` | `python sorter.py --no-browser --port 8930` |
+| 重复文件查找 | `tools\DupFinder` | `python dupfinder.py --no-browser --port 8940` |
 
 ---
 
@@ -49,6 +52,8 @@ python console.py --force            # 忽略已存在的实例，强行再起�
 - **开关**：卡片右上角拨一下就能启停，不用去翻目录找 bat
 - **全部启动 / 全部停止**：左侧总控，只作用于勾了「参与总控」的工具
 - **日志**：抽屉里实时跟随 stdout/stderr，日志落在 `logs/<id>.log`
+- **日志总览**：把各工具的日志和你自己指定的日志文件合成**一条时间线**，错误/警告分底色，可正则筛选、可导出
+- **配置中心**：给各工具的配置**建快照**、**比差异**、**一键还原**（还原前自动备份 `.bak`）
 - **设置**：改名称、目录、启动程序、参数、端口、停止方式，全部写回清单
 - **添加工具**：填目录后点「自动识别」，会猜出可执行文件 / Python 入口 / Node 脚本
 - **筛选与搜索**：按状态过滤，或按名称、标签、路径搜索
@@ -125,6 +130,21 @@ python console.py --force            # 忽略已存在的实例，强行再起�
 本地流量分析走第一条（`POST /api/quit`，令牌从页面 meta 里现取），
 WatchProgress 走第二条（等同点窗口右上角的 ×），都不行才强杀。
 
+### 端口以进程为准
+
+工具端口被占时会**自己顺延**（8890 → 8891）。如果还按清单里的静态端口去探测，
+就会打到别的程序身上——甚至在点「停止」时把一个无关的应用关掉。
+
+所以控制台的做法是：
+
+- 从进程反查它**实际监听**的端口（`netstat -ano` 解析，不依赖 psutil）
+- 反查不到就让服务在 `/api/status` 里自证身份（名字对得上，且端口表确认这个 pid 确实占着它）
+- 定位不到就不发退出请求——宁可停不掉，也不误杀
+- 卡片上显示真实端口；漂移时显示成 `8891 ← 8890` 并标黄，同时报出占用方的进程名和 pid
+
+工具侧也堵住了另一个坑：Windows 上 `SO_REUSEADDR` 允许**两个进程同时监听一个端口**，
+请求随机落到其中一个。工具的服务基类已显式关闭端口复用，端口被占会老老实实报 10048。
+
 ---
 
 ## 安全边界
@@ -146,8 +166,10 @@ SomeTools/
 ├─ console.py            入口：起服务、开浏览器、单实例检测
 ├─ core/
 │  ├─ manifest.py        清单读写与校验（config/tools.json）
-│  ├─ probe.py           进程快照 / 端口 / HTTP 探测、结束进程
+│  ├─ probe.py           进程快照 / 端口归属 / HTTP 探测、结束进程
 │  ├─ runner.py          启动、停止、重启、状态计算、日志落盘
+│  ├─ vault.py           配置中心：快照 / 对比 / 还原
+│  ├─ logscope.py        日志聚合：多来源时间线 / 高亮 / 筛选 / 导出
 │  └─ server.py          REST API + 静态页面 + 安全校验
 ├─ web/                  界面（原生 HTML/CSS/JS，无构建）
 ├─ tools/                被管的工具本体，一个工具一个子目录
@@ -157,14 +179,39 @@ SomeTools/
 │  ├─ SpaceMap/              空间地图（树形图看磁盘占用）
 │  ├─ DevDoctor/             环境体检（解释器/venv/代理/PATH 诊断）
 │  ├─ SnippetBox/            命令面板（常用命令卡片化）
-│  └─ DownloadSorter/        下载归档（按类型整理，可撤销）
+│  ├─ DownloadSorter/        下载归档（按类型整理，可撤销）
+│  └─ DupFinder/             重复文件查找（三级比对 + 隔离区可撤销）
+├─ _meta/
+│  ├─ kit.py             各工具共用服务外壳的**母本**
+│  ├─ sync_kit.py        把母本分发下去 / --check 查漂移
+│  └─ verify_all.py      回归验证入口
 ├─ config/tools.json     工具清单（可手改）
 ├─ logs/<id>.log         每个工具的输出
-└─ data/state.json       控制台启动过的 PID 记录
+├─ data/state.json       控制台启动过的 PID 记录
+├─ data/vault/           配置中心的快照
+└─ docs/ROADMAP.md       规划与落地记录
 ```
 
 `tools/` 里的每个子目录都是独立的 git 仓库，控制台不碰它们的代码，只负责启停。
-换句话说：删掉 `console.py`、`core/`、`web/`，这两个工具照样能按原来的方式单独运行。
+换句话说：删掉 `console.py`、`core/`、`web/`，这些工具照样能按原来的方式单独运行。
+
+---
+
+## 回归验证
+
+四套验证覆盖了最容易出事的几处，改完代码跑一遍就知道有没有弄坏：
+
+```bat
+python _meta\verify_all.py              :: 跑全部
+python _meta\verify_all.py --only port  :: 只跑其中一套
+```
+
+| 套件 | 覆盖 |
+|---|---|
+| `port` | 端口归属：端口被占时，探活 / 停止 / 界面地址都指向真实进程，无关程序毫发无损 |
+| `vault` | 配置中心：快照 / 对比 / 还原，以及越权路径与坏内容的拦截 |
+| `dupfinder` | 重复文件：三级比对 / 隔离 / 撤销 / 坏路径拦截 |
+| `logscope` | 日志聚合：时间线 / 高亮 / 筛选 / 导出 / 移除 |
 
 ---
 
