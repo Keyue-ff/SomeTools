@@ -12,5 +12,13 @@ data/
 logs/
 *.log
 
+# 破坏性测试的沙箱：跑完就清空，不进版本管理
+# （test/README.md 要留，它是这份约定的说明）
+test/*
+!test/README.md
+
 # 控制台自身
 .DS_Store
+
+# pytest 缓存
+.pytest_cache/

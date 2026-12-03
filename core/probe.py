@@ -447,14 +447,24 @@ def port_open(port: int | None, host: str = "127.0.0.1", timeout: float = 0.15) 
 
     本机的监听情况 netstat 早就知道，查表是零成本的；而真去连一次——
     连**没监听**的端口在这台机器上要等满超时（回环把 SYN 丢了），
-    一次就是 150 毫秒。所以优先查表，查不到表才退回去连。
+    一次就是 150 毫秒。所以优先查表。
+
+    但表是有缓存的：刚绑上的端口还不在里面。所以查不到时刷新一次再看，
+    还是没有才说它没开。
     """
     if not port:
         return False
     if IS_WINDOWS and host in ("127.0.0.1", "localhost"):
-        mapping = port_pids()
-        if mapping:
-            return int(port) in mapping
+        表 = port_pids()
+        if int(port) in 表:
+            return True
+        # 可能是刚绑上的、缓存还没更新——刷新一次再看
+        表 = port_pids(fresh=True)
+        if int(port) in 表:
+            return True
+        if 表:
+            return False
+        # 表是空的：netstat 拿不到，退回真连一次
     try:
         with socket.create_connection((host, int(port)), timeout=timeout):
             return True

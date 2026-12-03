@@ -212,6 +212,24 @@ def normalize_tool(raw: dict, order: int = 0) -> dict:
     }
 
 
+def _原子替换(tmp: Path, 目标: Path, 重试: int = 6) -> None:
+    """Windows 上 os.replace 偶尔会失败：目标文件正被杀毒或索引器占着。
+
+    这不是理论问题——写配置这种事正好撞上扫描是会发生的。
+    重试几次就好，实在不行再报错。
+    """
+    import os
+    import time
+
+    for 次 in range(重试):
+        try:
+            os.replace(tmp, 目标)
+            return
+        except PermissionError:
+            if 次 == 重试 - 1:
+                raise
+            time.sleep(0.05 * (次 + 1))
+
 class Manifest:
     """清单 store。所有写操作都落盘，读操作走内存副本。"""
 
@@ -262,7 +280,7 @@ class Manifest:
             }
             tmp = self.path.with_suffix(".json.tmp")
             tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            tmp.replace(self.path)
+            _原子替换(tmp, self.path)
 
     # -- 查询 ---------------------------------------------------------
     def get(self, tid: str) -> dict | None:
@@ -343,7 +361,7 @@ def write_state(state: dict) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     tmp = STATE_PATH.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(STATE_PATH)
+    _原子替换(tmp, STATE_PATH)
 
 
 def ensure_dirs() -> None:
