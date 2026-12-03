@@ -102,6 +102,25 @@ def test_多来源合成一条时间线(环境):
     assert 时间 == sorted(时间), "时间线没排好"
 
 
+def test_带时区的日志按实际时间排序(环境):
+    清单, 日志目录, 自定义 = 环境
+    (日志目录 / "demo.log").write_text("2026-12-03T08:00:01Z later\n", encoding="utf-8")
+    自定义.write_text("2026-12-03 17:00:00.5 +0900 earlier\n", encoding="utf-8")
+    logscope.add_source(str(自定义))
+
+    前, 后 = logscope.collect(清单)["lines"]
+    assert 前["text"].endswith("earlier") and 后["text"].endswith("later")
+    assert 前["time"] == "17:00:00.5 +0900" and 后["time"] == "08:00:01Z"
+    assert 后["stamp"] - 前["stamp"] == 0.5
+
+
+def test_消息开头的Z不是时区(环境):
+    清单, 日志目录, _ = 环境
+    (日志目录 / "demo.log").write_text("2026-12-03 09:00:00 Zip finished\n", encoding="utf-8")
+    行, = logscope.collect(清单)["lines"]
+    assert 行["time"] == "09:00:00"
+
+
 def test_早的在前(环境):
     清单, _, 自定义 = 环境
     logscope.add_source(str(自定义))

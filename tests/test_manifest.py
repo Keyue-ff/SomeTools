@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from core import manifest  # noqa: E402
 from core.manifest import ManifestError, normalize_tool, slugify  # noqa: E402
 
 
@@ -71,6 +73,22 @@ def test_端口超范围要报错():
 def test_相对目录变成绝对路径():
     工具 = normalize_tool(一条(dir="tools/Demo"))
     assert Path(工具["dir"]).is_absolute()
+
+
+def test_项目内路径保存为相对路径并能从其他工作目录读取(sandbox, monkeypatch):
+    项目 = sandbox / "project"
+    路径 = 项目 / "config" / "tools.json"
+    工具目录 = 项目 / "tools" / "Demo"
+    monkeypatch.setattr(manifest, "ROOT", 项目)
+    monkeypatch.chdir(sandbox)
+    清单 = manifest.Manifest(路径)
+    清单.upsert(一条(dir=str(工具目录), detect={"path": str(工具目录)},
+                      command=[str(工具目录 / "run.exe")]))
+    保存项 = json.loads(路径.read_text(encoding="utf-8"))["tools"][-1]
+    assert 保存项["dir"] == 保存项["detect"]["path"] == "tools/Demo"
+    assert 保存项["command"] == ["run.exe"]
+    重读 = manifest.Manifest(路径).require("demo")
+    assert Path(重读["dir"]) == Path(重读["detect"]["path"]) == 工具目录
 
 
 def test_目录统一用正斜杠():

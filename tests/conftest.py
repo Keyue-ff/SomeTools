@@ -1,7 +1,7 @@
 """控制台自己的测试。
 
 脚手架在 `_meta/tests/harness.py`；沙箱（会删 / 改 / 写的测试用）
-一律在 `F:/Project/SomeTools/test/` 下面。
+一律在 `test/` 下面。
 """
 
 from __future__ import annotations

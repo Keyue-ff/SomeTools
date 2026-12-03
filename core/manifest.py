@@ -105,6 +105,28 @@ def _as_bool(value, default: bool = False) -> bool:
     return str(value).strip().lower() in ("1", "true", "yes", "on", "是")
 
 
+def project_path(value: str) -> Path:
+    """相对路径以控制台目录为基准。"""
+    return Path(os.path.abspath(ROOT / Path(value).expanduser()))
+
+
+def project_relative(path: Path) -> str:
+    """项目内路径可随工具箱一起移动，外部路径保留原有位置。"""
+    return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path.as_posix()
+
+
+def _tool_for_disk(tool: dict) -> dict:
+    folder = Path(tool["dir"])
+    detect = dict(tool["detect"])
+    if detect["path"]:
+        detect["path"] = project_relative(Path(detect["path"]))
+    command = list(tool["command"])
+    executable = Path(command[0])
+    if executable.is_absolute() and executable.is_relative_to(ROOT) and folder.is_relative_to(ROOT):
+        command[0] = Path(os.path.relpath(executable, folder)).as_posix()
+    return {**tool, "dir": project_relative(folder), "detect": detect, "command": command}
+
+
 def normalize_tool(raw: dict, order: int = 0) -> dict:
     """把用户/JSON 给的东西收敛成完整、可执行的一条工具记录。"""
     if not isinstance(raw, dict):
@@ -119,10 +141,7 @@ def normalize_tool(raw: dict, order: int = 0) -> dict:
     workdir = _as_str(raw.get("dir"))
     if not workdir:
         raise ManifestError(f"「{name}」缺少工作目录 dir")
-    workdir = str(Path(workdir).expanduser())
-    if not os.path.isabs(workdir):
-        workdir = str((ROOT / workdir).resolve())
-    workdir = workdir.replace("\\", "/")
+    workdir = project_path(workdir).as_posix()
 
     command = raw.get("command") or []
     if isinstance(command, str):
@@ -171,9 +190,9 @@ def normalize_tool(raw: dict, order: int = 0) -> dict:
     if isinstance(images, str):
         images = [images]
     # 显式给空字符串表示「不按路径识别」，用于 python 这类共用解释器的工具
-    raw_detect_path = detect_raw.get("path")
+    raw_detect_path = _as_str(detect_raw.get("path"), workdir)
     detect = {
-        "path": workdir if raw_detect_path is None else _as_str(raw_detect_path),
+        "path": project_path(raw_detect_path).as_posix() if raw_detect_path else "",
         "image": [_as_str(item).lower() for item in images if _as_str(item)],
         "cmdline": _as_str(detect_raw.get("cmdline")),
     }
@@ -272,11 +291,11 @@ class Manifest:
 
     def save(self) -> None:
         with self._lock:
-            CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
             payload = {
                 "version": 1,
                 "console": self.console,
-                "tools": self.tools,
+                "tools": [_tool_for_disk(tool) for tool in self.tools],
             }
             tmp = self.path.with_suffix(".json.tmp")
             tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

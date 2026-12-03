@@ -24,7 +24,7 @@
 每个目录都是独立仓库，逐个克隆或拷贝即可，不需要额外步骤：
 
 ```bat
-cd F:\Project\SomeTools\tools
+cd tools
 git clone <仓库地址> FileSweep
 ```
 

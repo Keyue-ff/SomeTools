@@ -20,9 +20,10 @@ from __future__ import annotations
 import json
 import re
 import time
+from datetime import datetime
 from pathlib import Path
 
-from .manifest import DATA_DIR, LOG_DIR
+from .manifest import DATA_DIR, LOG_DIR, project_path, project_relative
 
 SOURCES_FILE = DATA_DIR / "logsources.json"
 MAX_LINES = 800
@@ -30,10 +31,10 @@ MAX_TAIL_BYTES = 400_000
 MAX_USER_SOURCES = 20
 
 # 行内时间戳：尽量多认几种，省得聚合出来全是「不知道什么时候」
+ZONE_SUFFIX = r"(?:[Zz]|[+-]\d{2}:?\d{2})(?!\w)"
 TIME_PATTERNS = (
-    re.compile(r"(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})"),
-    re.compile(r"(\d{4}/\d{2}/\d{2}[ T]\d{2}:\d{2}:\d{2})"),
-    re.compile(r"\[(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2})"),
+    re.compile(r"(\d{4}[-/]\d{2}[-/]\d{2}[ T]\d{2}:\d{2}:\d{2}"
+               rf"(?:[.,]\d+)?(?:[ \t]*{ZONE_SUFFIX})?)"),
     re.compile(r"(\d{2}:\d{2}:\d{2})"),
 )
 
@@ -56,11 +57,17 @@ def _read_user_sources() -> list[dict]:
         data = json.loads(SOURCES_FILE.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return []
-    return [row for row in data if isinstance(row, dict)] if isinstance(data, list) else []
+    if not isinstance(data, list):
+        return []
+    return [
+        {**row, "path": str(project_path(row["path"]))}
+        for row in data if isinstance(row, dict) and isinstance(row.get("path"), str) and row["path"]
+    ]
 
 
 def _write_user_sources(rows: list[dict]) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    SOURCES_FILE.parent.mkdir(parents=True, exist_ok=True)
+    rows = [{**row, "path": project_relative(Path(row["path"]))} for row in rows]
     tmp = SOURCES_FILE.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(SOURCES_FILE)
@@ -71,14 +78,14 @@ def add_source(path: str) -> dict:
     raw = str(path or "").strip()
     if not raw:
         raise LogScopeError("路径不能为空")
-    target = Path(raw).expanduser()
+    target = project_path(raw).resolve()
     if not target.exists():
         raise LogScopeError(f"路径不存在：{raw}")
     if not (target.is_file() or target.is_dir()):
         raise LogScopeError(f"不支持的路径类型：{raw}")
 
     rows = _read_user_sources()
-    key = str(target.resolve()).lower()
+    key = str(target).lower()
     for row in rows:
         if str(row.get("path", "")).lower() == key:
             return row
@@ -171,19 +178,22 @@ def _files_of(source: dict) -> list[Path]:
 # --------------------------------------------------------------------------
 # 时间与级别
 # --------------------------------------------------------------------------
-def _to_epoch(text: str) -> float:
-    """把抽到的时间戳转成时间戳（秒）。认不出来就返回 0。"""
+def _to_epoch(text: str) -> float | None:
+    """带偏移的时间换算为绝对时间，无偏移的时间按本地时区解析。"""
     text = text.strip().replace("/", "-")
     if len(text) == 8:  # 只有时分秒
         today = time.strftime("%Y-%m-%d")
         text = f"{today} {text}"
-    text = text.replace("T", " ")
-    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
-        try:
-            return time.mktime(time.strptime(text, fmt))
-        except ValueError:
-            continue
-    return 0.0
+    # 兼容 Python 3.10 的 fromisoformat 输入格式。
+    text = re.sub(rf"[ \t]+(?={ZONE_SUFFIX}$)", "", text)
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    text = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", text)
+    text = re.sub(r"[.,](\d+)", lambda match: "." + match[1][:6].ljust(6, "0"), text)
+    try:
+        return datetime.fromisoformat(text).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return None
 
 
 def _level(text: str) -> str:
@@ -231,18 +241,21 @@ def collect(manifest, selected: list[str] | None = None, pattern: str = "",
             except OSError:
                 continue
             last = fallback
+            source_time = ""
             for raw in _tail_lines(path):
                 text = raw.rstrip()
                 if not text:
                     continue
-                stamp = 0.0
+                stamp = None
                 for pattern_re in TIME_PATTERNS:
                     match = pattern_re.search(text)
                     if match:
                         stamp = _to_epoch(match.group(1))
-                        if stamp:
+                        if stamp is not None:
+                            captured = match.group(1)
+                            source_time = captured[11:] if re.search(rf"{ZONE_SUFFIX}$", captured) else ""
                             break
-                if not stamp:
+                if stamp is None:
                     stamp = last
                 else:
                     last = stamp
@@ -251,7 +264,7 @@ def collect(manifest, selected: list[str] | None = None, pattern: str = "",
                     "sourceName": source["name"],
                     "file": path.name,
                     "stamp": stamp,
-                    "time": time.strftime("%H:%M:%S", time.localtime(stamp)),
+                    "time": source_time or time.strftime("%H:%M:%S", time.localtime(stamp)),
                     "level": _level(text),
                     "text": text,
                 })

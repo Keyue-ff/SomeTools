@@ -11,7 +11,7 @@
       "name": "本地流量分析",
       "summary": "抓包 · TCP 流重组 · 访客溯源 · 代理合规防护",
       "kind": "web",
-      "dir": "F:/Project/SomeTools/tools/LocalTrafficAnalyse",
+      "dir": "tools/LocalTrafficAnalyse",
       "command": [
         ".venv/Scripts/python.exe",
         "run_desktop.py",
@@ -22,7 +22,7 @@
       "port": 8765,
       "health": "http://127.0.0.1:8765/api/status",
       "detect": {
-        "path": "F:/Project/SomeTools/tools/LocalTrafficAnalyse",
+        "path": "tools/LocalTrafficAnalyse",
         "image": [],
         "cmdline": ""
       },
@@ -48,7 +48,7 @@
       "name": "WatchProgress",
       "summary": "轻量进程 / 服务 / 端口管理器，常驻约 20 MB",
       "kind": "app",
-      "dir": "F:/Project/SomeTools/tools/WatchProgress",
+      "dir": "tools/WatchProgress",
       "command": [
         "dist/WatchProgress.exe"
       ],
@@ -56,7 +56,7 @@
       "port": null,
       "health": "",
       "detect": {
-        "path": "F:/Project/SomeTools/tools/WatchProgress",
+        "path": "tools/WatchProgress",
         "image": [],
         "cmdline": ""
       },
@@ -82,7 +82,7 @@
       "name": "文件清扫",
       "summary": "特征/全量扫描缓存与临时文件，确认后进回收站",
       "kind": "web",
-      "dir": "F:/Project/SomeTools/tools/FileSweep",
+      "dir": "tools/FileSweep",
       "command": [
         "python",
         "sweep.py",
@@ -123,7 +123,7 @@
       "name": "空间地图",
       "summary": "树形图看磁盘占用，点方块逐层下钻",
       "kind": "web",
-      "dir": "F:/Project/SomeTools/tools/SpaceMap",
+      "dir": "tools/SpaceMap",
       "command": [
         "python",
         "spacemap.py",
@@ -164,7 +164,7 @@
       "name": "环境体检",
       "summary": "解释器/venv/代理/Git/PATH 漂移诊断，只查不改",
       "kind": "web",
-      "dir": "F:/Project/SomeTools/tools/DevDoctor",
+      "dir": "tools/DevDoctor",
       "command": [
         "python",
         "doctor.py",
@@ -205,7 +205,7 @@
       "name": "命令面板",
       "summary": "常用命令做成卡片，绑定工作目录，一键执行并看输出",
       "kind": "web",
-      "dir": "F:/Project/SomeTools/tools/SnippetBox",
+      "dir": "tools/SnippetBox",
       "command": [
         "python",
         "snippetbox.py",
@@ -246,7 +246,7 @@
       "name": "下载归档",
       "summary": "按类型整理下载夹，只移动不覆盖，可撤销",
       "kind": "web",
-      "dir": "F:/Project/SomeTools/tools/DownloadSorter",
+      "dir": "tools/DownloadSorter",
       "command": [
         "python",
         "sorter.py",
@@ -287,7 +287,7 @@
       "name": "重复文件查找",
       "summary": "三级比对找出内容相同的文件，移入隔离区可撤销",
       "kind": "web",
-      "dir": "F:/Project/SomeTools/tools/DupFinder",
+      "dir": "tools/DupFinder",
       "command": [
         "python",
         "dupfinder.py",

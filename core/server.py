@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import logscope, probe, vault
-from .manifest import LOG_DIR, ROOT, WEB_DIR, Manifest, ManifestError
+from .manifest import LOG_DIR, ROOT, WEB_DIR, Manifest, ManifestError, project_path, project_relative
 from .runner import Runner, ToolError, log_path, tail
 
 IS_WINDOWS = sys.platform.startswith("win")
@@ -86,7 +86,7 @@ def _guess_port(workdir: Path) -> int | None:
 
 
 def discover(raw_dir: str) -> dict:
-    workdir = Path(raw_dir).expanduser()
+    workdir = project_path(raw_dir)
     if not workdir.is_dir():
         raise ToolError(f"目录不存在：{raw_dir}")
 
@@ -136,7 +136,7 @@ def discover(raw_dir: str) -> dict:
 
     return {
         "name": workdir.name,
-        "dir": str(workdir).replace("\\", "/"),
+        "dir": project_relative(workdir),
         "command": command,
         "kind": kind,
         "port": port,

@@ -12,7 +12,7 @@
     5 单元测试  控制台 + 各工具的 pytest
     6 回归验证  端口 / 配置中心 / 重复文件 / 日志聚合 四套
 
-破坏性测试的沙箱在 `F:/Project/SomeTools/test/` 下面。
+破坏性测试的沙箱在 `test/` 下面。
 """
 
 from __future__ import annotations

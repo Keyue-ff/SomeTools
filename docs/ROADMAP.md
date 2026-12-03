@@ -232,7 +232,7 @@ python _meta\verify_all.py --only port :: 只跑端口那一套
 ### P1-2 工具联动深链
 
 现在 SpaceMap → FileSweep 的联动是**手写的 URL hash**：
-`http://127.0.0.1:8890/#scan=F%3A%5CProject%5CMyApp`
+`http://127.0.0.1:8890/#scan=..%2F..%2F..%2FMyApp`
 
 - 清单里加 `links` 字段：`{to, label, action, param}`
 - 由控制台渲染成按钮并拼 URL，替掉各工具各写一份的深链
@@ -327,7 +327,7 @@ python _meta\verify_all.py --only port :: 只跑端口那一套
 | DownloadSorter 同一秒内两次归档的 **run id 会撞车** | 先归档的那次再也撤不回来 |
 | 控制台的端口表有 2 秒缓存，**刚绑上的端口会被误判为没开** | 工具刚起来的那两秒状态显示不对 |
 
-**破坏性测试一律在 `F:/Project/SomeTools/test/` 下面**——
+**破坏性测试一律在 `test/` 下面**——
 会删、挪、覆写文件的测试都开一个以用例命名的子目录，用完自动清掉，
 真实的下载夹和工具配置一秒都不碰。约定写在 `test/README.md`。
 

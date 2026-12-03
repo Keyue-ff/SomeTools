@@ -10,12 +10,14 @@ import socket
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from core import probe  # noqa: E402
+from core import probe, runner  # noqa: E402
 
 
 # --------------------------------------------------------------------------
@@ -127,6 +129,72 @@ def test_快照的身份信息能对上():
 def test_按名字过滤能滤掉别的():
     快照 = probe.snapshot({"绝对没有这个名字xyzzy.exe"})
     assert 快照 == []
+
+
+def test_PID复用时刷新缓存身份(monkeypatch):
+    monkeypatch.setattr(probe, "IS_WINDOWS", False)
+    创建时间 = Mock(side_effect=[100.0, 200.0])
+    monkeypatch.setattr(probe, "process_started", 创建时间)
+    monkeypatch.setattr(probe, "_IDENTITY", {})
+    旧进程 = Mock()
+    旧进程.exe.return_value = "old.exe"
+    旧进程.cmdline.return_value = ["old.exe"]
+    新进程 = Mock()
+    新进程.exe.return_value = "new.exe"
+    新进程.cmdline.return_value = ["new.exe"]
+    assert probe._identity_of(123, 旧进程)["exe"] == "old.exe"
+    assert probe._identity_of(123, 新进程)["exe"] == "new.exe"
+
+
+def test_Windows未安装psutil也能按真实路径识别进程(monkeypatch):
+    import os
+
+    if not probe.IS_WINDOWS:
+        pytest.skip("仅检查 Windows 原生探针")
+    monkeypatch.setattr(probe, "HAS_PSUTIL", False)
+    monkeypatch.setattr(probe, "_IDENTITY", {})
+    快照 = probe.snapshot({"python.exe"})
+    自己 = next(row for row in 快照 if row["pid"] == os.getpid())
+    工具 = {"detect": {"path": 自己["exe"]}, "command": ["python.exe"]}
+    assert Path(自己["exe"]).is_file() and 自己["started"] > 0
+    assert 自己 in probe.find(工具, 快照)
+
+
+@pytest.mark.parametrize("保存创建时间", [False, True])
+def test_旧进程记录不能接管复用PID的进程(monkeypatch, 保存创建时间):
+    工具 = {"id": "demo", "name": "Demo", "command": ["demo.exe"]}
+    记录 = {"pid": 123, "startedAt": 100.0}
+    if 保存创建时间:
+        记录["processStartedAt"] = 100.0
+    monkeypatch.setattr(runner, "read_state", lambda: {"demo": 记录})
+    monkeypatch.setattr(runner, "write_state", Mock())
+    monkeypatch.setattr(probe, "live_pids", lambda: {123})
+    monkeypatch.setattr(probe, "process_started", lambda _pid: 200.0)
+    monkeypatch.setattr(probe, "snapshot", lambda _names: [
+        {"pid": 123, "name": "new.exe", "exe": "new.exe", "started": 200.0},
+    ])
+    关闭 = Mock()
+    强停 = Mock()
+    monkeypatch.setattr(probe, "request_close", 关闭)
+    monkeypatch.setattr(probe, "kill_pid", 强停)
+
+    执行器 = runner.Runner(SimpleNamespace(tools=[工具]))
+    assert 执行器.status(工具)["running"] is False
+    with pytest.raises(runner.ToolError, match="没有在运行"):
+        执行器.stop(工具)
+    关闭.assert_not_called()
+    强停.assert_not_called()
+
+
+def test_创建时间一致时接管自己启动的进程(monkeypatch):
+    工具 = {"id": "demo", "name": "Demo", "command": ["demo.exe"]}
+    monkeypatch.setattr(runner, "read_state", lambda: {"demo": {"pid": 123, "processStartedAt": 100.0}})
+    monkeypatch.setattr(probe, "process_started", lambda _pid: 100.0)
+    monkeypatch.setattr(probe, "ports_of", lambda _pid: [])
+    monkeypatch.setattr(probe, "memory_of", lambda _pids: {})
+    结果 = runner.Runner(SimpleNamespace(tools=[工具])).status(工具, procs=[])
+    assert 结果["running"] and 结果["pids"] == [123]
+    assert 结果["startedAt"] == 100.0
 
 
 # --------------------------------------------------------------------------
