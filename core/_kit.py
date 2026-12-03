@@ -310,7 +310,6 @@ def create_server(app, host: str, port: int, handler_cls, web_dir, retries: int 
                     f"（实际地址 {app.base}/）"
                 )
                 print(msg, flush=True)
-                print(msg, file=sys.stderr, flush=True)
             return server
         except OSError as exc:
             last = exc
