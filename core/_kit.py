@@ -272,20 +272,48 @@ def pick_folder(title: str = "选择目录") -> str:
     return done.stdout.decode("utf-8", "replace").strip()
 
 
+class ToolboxServer(ThreadingHTTPServer):
+    """本地服务基类：禁掉端口复用。
+
+    Windows 上 SO_REUSEADDR 的语义和 Unix 不一样：**两个** socket 都设了
+    SO_REUSEADDR 时，后来的那个能绑到已经被占用的端口上——两个进程同时监听
+    一个端口，请求随机落到其中一个。Python 的 HTTPServer 默认
+    allow_reuse_address = 1，正好踩这个坑。
+
+    关掉之后，端口被占会老老实实报 WSAEADDRINUSE（10048），
+    由 create_server 顺延到相邻端口，而不是和别人「共享」一个端口。
+    """
+
+    allow_reuse_address = False
+    daemon_threads = True
+
+
 def create_server(app, host: str, port: int, handler_cls, web_dir, retries: int = 8):
-    """端口被占就顺延，并把最终的 host/port/base 写回 app。"""
+    """端口被占就顺延，并把最终的 host/port/base 写回 app。
+
+    顺延不是静默的：会往 stdout 与 stderr 各打一行 WARN，
+    控制台那边（看 logs/<id>.log）能直接看到「端口从 8890 改到了 8891」，
+    不会变成一个「界面上打不开、面板上还显示已停止」的死局。
+    """
     handler = type("BoundHandler", (handler_cls,), {"app": app, "web_dir": Path(web_dir)})
     last: Exception | None = None
+    first = port
     for _ in range(retries):
         try:
-            server = ThreadingHTTPServer((host, port), handler)
-            server.daemon_threads = True
+            server = ToolboxServer((host, port), handler)
             app.server = server
             app.port = port
             app.base = f"http://{host}:{port}"
+            if port != first:
+                msg = (
+                    f"[WARN] 端口 {first} 已被占用，本工具改用 {port}"
+                    f"（实际地址 {app.base}/）"
+                )
+                print(msg, flush=True)
+                print(msg, file=sys.stderr, flush=True)
             return server
         except OSError as exc:
             last = exc
             port += 1
             time.sleep(0.2)
-    raise RuntimeError(f"无法监听 {host}:{port} — {last}")
+    raise RuntimeError(f"无法监听 {host}:{first}（已顺延试过 {retries} 个端口）— {last}")
