@@ -1,9 +1,8 @@
 /* SomeTools 总控制台 —— 前端逻辑（无框架、无外部依赖） */
 
-const TOKEN = document.querySelector('meta[name="app-token"]').content;
-const BASE = (document.querySelector('meta[name="app-base"]') || {}).content || location.origin;
+/* 公共零件（取令牌、发请求、弹提示、格式化）在 webkit.js 里，
+   与各工具共用同一份母本。这里只放控制台自己的东西。 */
 
-const $ = (id) => document.getElementById(id);
 const cards = new Map();
 const haystacks = new Map();
 const busy = new Set();
@@ -22,18 +21,6 @@ const STATE_TEXT = {
   stopping: '停止中',
   error: '异常',
 };
-
-const esc = (value) =>
-  String(value ?? '').replace(/[&<>"']/g, (ch) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
-  ));
-
-// 值没变就别碰 DOM——每 2.5 秒轮询一次，绝大多数字段是不动的
-function setText(node, value) {
-  if (!node) return;
-  const text = value === undefined || value === null ? '' : String(value);
-  if (node.textContent !== text) node.textContent = text;
-}
 
 /* ---------------------------------------------------------------- 主题 */
 
@@ -59,56 +46,7 @@ function cycleTheme() {
   applyTheme(next);
 }
 
-/* ---------------------------------------------------------------- 接口 */
-
-async function api(path, body, method = 'POST') {
-  const options = { method, headers: { 'X-Auth-Token': TOKEN } };
-  if (body !== undefined && body !== null) {
-    options.headers['Content-Type'] = 'application/json';
-    options.body = JSON.stringify(body);
-  }
-  let resp;
-  try {
-    resp = await fetch(BASE + path, options);
-  } catch (err) {
-    throw new Error('连不上控制台服务，请确认 console.py 还在运行');
-  }
-  let payload = {};
-  try {
-    payload = await resp.json();
-  } catch (err) {
-    throw new Error(`服务返回了无法解析的内容（HTTP ${resp.status}）`);
-  }
-  if (!resp.ok || payload.ok === false) {
-    throw new Error(payload.error || `请求失败（HTTP ${resp.status}）`);
-  }
-  return payload.data;
-}
-
-function toast(message, kind = '') {
-  const box = document.createElement('div');
-  box.className = 'toast' + (kind ? ' ' + kind : '');
-  box.textContent = message;
-  $('toasts').appendChild(box);
-  setTimeout(() => {
-    box.style.transition = 'opacity .25s, transform .25s';
-    box.style.opacity = '0';
-    box.style.transform = 'translateY(6px)';
-    setTimeout(() => box.remove(), 260);
-  }, kind === 'err' ? 6200 : 3200);
-}
-
 /* ---------------------------------------------------------------- 渲染 */
-
-function fmtUptime(seconds) {
-  if (!seconds) return '—';
-  if (seconds < 60) return `${seconds} 秒`;
-  const m = Math.floor(seconds / 60);
-  if (m < 60) return `${m} 分`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h} 小时 ${m % 60} 分`;
-  return `${Math.floor(h / 24)} 天 ${h % 24} 小时`;
-}
 
 // 渲染合并到下一帧：一轮输入里连着触发多次也只画一次
 let renderPending = false;
@@ -621,20 +559,6 @@ async function importConfig(file) {
 let vaultData = null;
 let restoreTarget = null;
 
-function fmtBytes(value) {
-  const n = Number(value) || 0;
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function vnode(tag, cls, text) {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
 async function openVault() {
   $('vaultModal').hidden = false;
   $('vaultDiff').innerHTML = '';
@@ -657,13 +581,13 @@ function renderVault() {
   filesBox.innerHTML = '';
   const files = (vaultData && vaultData.files) || [];
   if (!files.length) {
-    filesBox.append(vnode('p', 'vault-empty', '暂时没有可管的配置文件'));
+    filesBox.append(el('p', 'vault-empty', '暂时没有可管的配置文件'));
   }
   files.forEach((f) => {
-    const row = vnode('div', 'vault-row');
-    row.append(vnode('span', 'vault-name', f.name));
-    row.append(vnode('span', 'vault-sub', f.toolName));
-    row.append(vnode('span', 'vault-size', fmtBytes(f.size)));
+    const row = el('div', 'vault-row');
+    row.append(el('span', 'vault-name', f.name));
+    row.append(el('span', 'vault-sub', f.toolName));
+    row.append(el('span', 'vault-size', fmtBytes(f.size)));
     filesBox.append(row);
   });
 
@@ -671,20 +595,20 @@ function renderVault() {
   snapBox.innerHTML = '';
   const snaps = (vaultData && vaultData.snapshots) || [];
   if (!snaps.length) {
-    snapBox.append(vnode('p', 'vault-empty', '还没有快照，点「建立快照」留一份'));
+    snapBox.append(el('p', 'vault-empty', '还没有快照，点「建立快照」留一份'));
   }
   snaps.forEach((snap, idx) => {
-    const row = vnode('div', 'vault-row');
-    row.append(vnode('span', 'vault-name', snap.createdText));
-    row.append(vnode('span', 'vault-sub', `${snap.count} 个文件 · ${fmtBytes(snap.size)}`));
-    const acts = vnode('span', 'vault-acts');
+    const row = el('div', 'vault-row');
+    row.append(el('span', 'vault-name', snap.createdText));
+    row.append(el('span', 'vault-sub', `${snap.count} 个文件 · ${fmtBytes(snap.size)}`));
+    const acts = el('span', 'vault-acts');
     const older = snaps[idx + 1];
     if (older) {
-      const diffBtn = vnode('button', 'link', '对比上一份');
+      const diffBtn = el('button', 'link', '对比上一份');
       diffBtn.addEventListener('click', () => showVaultDiff(older.id, snap.id));
       acts.append(diffBtn);
     }
-    const restoreBtn = vnode('button', 'link', '还原');
+    const restoreBtn = el('button', 'link', '还原');
     restoreBtn.addEventListener('click', () => openRestore(snap));
     acts.append(restoreBtn);
     row.append(acts);
@@ -708,20 +632,20 @@ function renderVaultDiff(data) {
   const rows = (data && data.rows) || [];
   const counts = (data && data.counts) || {};
   if (!rows.length) {
-    box.append(vnode('p', 'vault-empty', '两份快照没有可比的文件'));
+    box.append(el('p', 'vault-empty', '两份快照没有可比的文件'));
     return;
   }
-  box.append(vnode('p', 'vault-summary',
+  box.append(el('p', 'vault-summary',
     `新增 ${counts.added || 0} · 删除 ${counts.removed || 0} · 变更 ${counts.changed || 0} · 未变 ${counts.same || 0}`));
   const labels = { added: '新增', removed: '删除', changed: '变更', same: '未变' };
   rows.forEach((row) => {
-    const item = vnode('div', 'vault-diff-item is-' + row.status);
-    const head = vnode('div', 'vault-diff-head');
-    head.append(vnode('span', 'vault-badge', labels[row.status] || row.status));
-    head.append(vnode('span', 'vault-name', row.arc));
+    const item = el('div', 'vault-diff-item is-' + row.status);
+    const head = el('div', 'vault-diff-head');
+    head.append(el('span', 'vault-badge', labels[row.status] || row.status));
+    head.append(el('span', 'vault-name', row.arc));
     item.append(head);
     if (row.diff && row.diff.length) {
-      item.append(vnode('pre', 'vault-pre', row.diff.join('\n')));
+      item.append(el('pre', 'vault-pre', row.diff.join('\n')));
     }
     box.append(item);
   });
@@ -732,14 +656,14 @@ function openRestore(snap) {
   const list = $('vaultRestoreList');
   list.innerHTML = '';
   (snap.entries || []).forEach((entry) => {
-    const label = vnode('label', 'vault-check');
+    const label = el('label', 'vault-check');
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.checked = true;
     box.dataset.arc = entry.arc;
     label.append(box);
-    label.append(vnode('span', 'vault-name', entry.arc));
-    label.append(vnode('span', 'vault-sub', entry.toolName || ''));
+    label.append(el('span', 'vault-name', entry.arc));
+    label.append(el('span', 'vault-sub', entry.toolName || ''));
     list.append(label);
   });
   $('vaultRestoreHead').hidden = false;
@@ -821,14 +745,14 @@ function renderLogSources() {
       loadLogLines();
     });
     label.append(check);
-    const name = vnode('span', 'vault-name', row.name);
+    const name = el('span', 'vault-name', row.name);
     name.title = row.path;
     label.append(name);
-    if (!row.exists) label.append(vnode('span', 'vault-sub', '（还没有日志）'));
+    if (!row.exists) label.append(el('span', 'vault-sub', '（还没有日志）'));
     box.append(label);
 
     if (row.removable) {
-      const del = vnode('button', 'icon-btn', '✕');
+      const del = el('button', 'icon-btn', '✕');
       del.title = '移除这个来源';
       del.addEventListener('click', async () => {
         try {
@@ -864,18 +788,18 @@ function renderLogLines(data) {
     `共 ${data.total || 0} 行 · 命中 ${data.matched || 0} 行 · 错误 ${(data.levels || {}).错误 || 0} · 警告 ${(data.levels || {}).警告 || 0}`;
 
   if (!lines.length) {
-    box.append(vnode('p', 'vault-empty', '这个范围里没有日志'));
+    box.append(el('p', 'vault-empty', '这个范围里没有日志'));
     return;
   }
   lines.forEach((row) => {
     const levelClass = row.level === '错误' ? ' is-error' : (row.level === '警告' ? ' is-warn' : '');
-    const item = vnode('div', 'log-line' + levelClass);
-    item.append(vnode('span', 'log-time', row.time || ''));
-    item.append(vnode('span', 'log-src', row.sourceName || ''));
-    item.append(vnode('span', 'log-text', row.text || ''));
+    const item = el('div', 'log-line' + levelClass);
+    item.append(el('span', 'log-time', row.time || ''));
+    item.append(el('span', 'log-src', row.sourceName || ''));
+    item.append(el('span', 'log-text', row.text || ''));
     box.append(item);
   });
-  if (data.truncated) box.append(vnode('p', 'vault-empty', '只显示了最后一部分'));
+  if (data.truncated) box.append(el('p', 'vault-empty', '只显示了最后一部分'));
   box.scrollTop = box.scrollHeight;
 }
 
