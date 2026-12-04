@@ -65,15 +65,24 @@ class UnlockApp:
                 "maxPathChars": locker.MAX_PATH_CHARS,
                 "maxFiles": locker.MAX_FILES,
                 "timeBudget": locker.TIME_BUDGET,
+                "maxFilesCeiling": locker.MAX_FILES_CEILING,
+                "timeBudgetCeiling": locker.TIME_BUDGET_CEILING,
+                "workers": locker.WORKERS,
+                "batch": locker.BATCH,
+            },
+            # 界面上那两档选择由服务端给，前端不写死一份
+            "presets": {
+                "maxFiles": list(locker.FILE_PRESETS),
+                "timeBudget": list(locker.TIME_PRESETS),
             },
             "sessions": locker.session_stats(),
         }
 
-    def do_query(self, path: str) -> dict:
+    def do_query(self, path: str, max_files=None, time_budget=None) -> dict:
         """查一次。路径不合用时**把旧结果清掉**——界面上已经看不到那份结果了，
         就不该还留着能结束它的 queryId。"""
         try:
-            result = locker.query(path)
+            result = locker.query(path, max_files, time_budget)
         except (locker.PathRejected, locker.RestartManagerError):
             with self.lock:
                 self.result = {}
@@ -131,7 +140,11 @@ class Handler(BaseHandler):
     # -- 具体动作 -----------------------------------------------------
     def _do_query(self, payload: dict) -> None:
         try:
-            self._ok(self.app.do_query(str(payload.get("path") or "")))
+            self._ok(self.app.do_query(
+                str(payload.get("path") or ""),
+                payload.get("maxFiles"),
+                payload.get("timeBudget"),
+            ))
         except (locker.PathRejected, locker.RestartManagerError) as exc:
             # 路径不存在 / 网络路径 / 太长：明说原因，别报 500
             self._fail(str(exc), 400)

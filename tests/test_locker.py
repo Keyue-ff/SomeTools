@@ -214,11 +214,19 @@ def test_合并时保留创建时间():
 
 # ---------------------------------------------------------------- 限量与句柄
 def test_目录文件太多会限量并明说(sandbox):
-    for 序号 in range(locker.MAX_FILES + 1):
+    """上限到了就停，而且**明说**只查了前面一部分。
+
+    上限默认很大（`locker.MAX_FILES`），这里显式给一个小值，
+    不然造几万个文件太慢——验的是行为，不是那个数字。
+    """
+    for 序号 in range(11):
         (sandbox / f"f{序号}.bin").write_bytes(b"")
-    结果 = locker.query(str(sandbox))
+    结果 = locker.query(str(sandbox), max_files=10)
     assert 结果["truncated"] is True
-    assert 结果["filesScanned"] == locker.MAX_FILES
+    assert 结果["complete"] is False
+    assert 结果["filesScanned"] == 10
+    assert 结果["filesFound"] == 10
+    assert 结果["verdict"]["state"] == "partial"
     assert any("只查了前" in note for note in 结果["notes"])
 
 

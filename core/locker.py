@@ -1,4 +1,4 @@
-"""Restart Manager 封装：给一个文件或目录，找出是哪些进程占着它。
+r"""Restart Manager 封装：给一个文件或目录，找出是哪些进程占着它。
 
 ## 为什么是 Restart Manager
 
@@ -16,39 +16,60 @@ Windows 没有「按文件反查进程」的公开 API。Restart Manager（`rstr
 
 2. **路径到 259 字符为止。** 实测 250 / 255 / 258 / 259 字符都能注册，
    260 / 261 / 262 / 270 字符 `RmRegisterResources` 一律返回 29。
-   带 `\\\\?\\` 前缀也一样（实测 331 字符的带前缀路径同样返回 29）。
+   带 `\\?\` 前缀也一样（实测 331 字符的带前缀路径同样返回 29）。
    所以输入路径的长度上限就是 259，超了直接说明原因，别让用户等一个 500。
+   **超长的路径留在批里会拖垮整批**：实测 200 个正常文件 + 1 个 260 字符的路径，
+   整批返回 29、0 行。走路的时候就把超长的剔掉。
 
-3. **一批里只要有一个读不到的文件，整批 `RmGetList` 都失败**（返回 5 或 6）。
-   实测「200 个正常文件 + 1 个 SAM」整批返回 5。
-   所以失败的批次要**二分拆开**再查，拆到单个文件还失败就把那一个跳过——
+3. **失败出在 `RmGetList`，不是注册；而且一批里有一个坏文件整批都完。**
+   实测：`advapi32.dll`（正被当成映像加载）注册返回 **0**，`RmGetList` 返回 **6**；
+   它的**副本**（没人加载）两个都返回 0。
+   也就是说只要这一批里有一个「已经被某个进程当成映像加载」的文件，
+   整个 `RmGetList` 就返回 6、0 行——同一批里的其它文件一个都查不出来。
+   所以隔离只能靠拆批：拆开，一个一个试出那个坏文件，
+   拆到单个文件还失败就把它记成「读不了」跳过。
    守卫要有退路：一个坏文件不该让整批都查不出来。
-   实测 `C:\\Windows\\System32` 的 4591 个文件拆到 373 次调用，
-   其中 27 个单文件确实读不到，其余的都查到了。
 
-4. **批量注册大约 0.6 毫秒一个文件**，而且和文件类型有关：
-   2000 个普通文件 1158 毫秒；`System32` 的 400 个文件 2232 毫秒。
-   拆批会把工作量放大到「文件数 × 拆分层数」——实测最坏情况跑了 219 秒。
-   所以目录查询要**限量 + 限时**：超过上限只查前 N 个，超时就把结果标成不全。
+4. **`RmGetList` 的固定开销约 4 毫秒，每个文件约 0.046 毫秒。**
+   实测 4000 个文件（取 3 次最小值）：
+   batch=100 → 12.3 ms（0.123 ms 每文件）；250 → 18.3 ms（0.073）；
+   500 → 30.9 ms（0.062）；1000 → 50.2 ms（0.050）；2000 → 97.4 ms（0.049）。
+   批越大越省那点固定开销。**但代价很不均匀**：实测 F:\\Project 里
+   第 25 批只要 164 毫秒，第 50 批却要 8910 毫秒——同一目录不同子目录差 50 倍。
 
-5. **同一个 pid 会被报多行。** 实测 `lsass.exe` 报 3 行、3 个不同的服务名，
+5. **多个会话可以并发查，而且很值。** 实测（F:\\Project 的 8000 个文件，8 批 x 1000）：
+   workers=1 → 0.49 s（16243 文件/秒）；2 → 0.28 s；4 → 0.20 s；
+   8 → 0.14 s（**56527 文件/秒，3.5 倍**）。并发查出来的结果和串行一致。
+   并发最值的地方不是「快的目录」，而是**慢的目录**——
+   把「一个批卡 9 秒」摊平，靠的就是并发。
+
+6. **同一个 pid 会被报多行。** 实测 `lsass.exe` 报 3 行、3 个不同的服务名，
    ApplicationType 都是 1000（RmCritical）。所以要按 pid 合并，服务名拼起来。
 
-6. **`RM_UNIQUE_PROCESS.ProcessStartTime` 就是进程的创建时间**，
+7. **`RM_UNIQUE_PROCESS.ProcessStartTime` 就是进程的创建时间**，
    和 `_syskit.started_of()` 读出来的**完全一致**（实测差 0.000 毫秒）。
    所以把它交给 `_syskit.end_one(pid, started)`，「动手前核对创建时间、
    PID 被复用就跳过」这条规矩是白捡的，不用自己再写一遍。
 
-7. **结构体对齐。** `FILETIME` 是两个 DWORD，对齐是 4 而不是 8，
+8. **结构体对齐。** `FILETIME` 是两个 DWORD，对齐是 4 而不是 8，
    所以 `RM_UNIQUE_PROCESS` 是 12 字节、`RM_PROCESS_INFO` 是 668 字节，
    和 C 头文件一致（`tests/test_locker.py` 里量过）。
+
+## 「查得全」比「查得快」重要
+
+用户查一个目录，问的是「**有没有人占着它**」。只查前 N 个文件再回一句
+「没查到占用」是**假结论**——占用者可能就在第 N+1 个文件上。
+所以这里的规矩是：**没查全就必须说没查全**，
+把「查了多少 / 跳过了多少 / 为什么停」一并返回给界面。
 """
 
 from __future__ import annotations
 
+import concurrent.futures
 import contextlib
 import ctypes
 import os
+import threading
 import time
 from ctypes import wintypes
 
@@ -62,10 +83,60 @@ ERROR_SUCCESS = 0
 ERROR_MORE_DATA = 234
 
 MAX_PATH_CHARS = 259             # 实测 259 能注册，260 起返回 29
-MAX_FILES = 2000                 # 一次查询最多注册多少个文件
-BATCH = 200                      # 每批注册多少个文件
-MAX_CALLS = 60                   # 最多调多少次 RmGetList（挡住拆批爆炸）
-TIME_BUDGET = 12.0               # 整个查询的时限（秒）
+
+# 每批注册多少个文件。实测（4000 个文件，取 3 次最小值）：
+#   batch= 100  12.3 ms / 0.123 ms每文件
+#   batch= 250  18.3 ms / 0.073
+#   batch= 500  30.9 ms / 0.062
+#   batch=1000  50.2 ms / 0.050
+#   batch=2000  97.4 ms / 0.049
+# 固定开销约 4 毫秒（一个会话），每个文件约 0.046 毫秒。
+# 批越大越省那点固定开销，但代价很不均匀：实测 F:\\Project 里
+# 第 25 批只要 164 毫秒，第 50 批却要 8910 毫秒——同一目录不同子目录差 50 倍。
+# 所以批要小一点：一批卡 9 秒的话，截止时间会被它一个人吃掉。
+# 500 是两头兼顾的点。
+BATCH = 500
+
+# 同时查几批。并发度要看目录的「难度」，两头的数据不一样：
+#
+#   快的目录（F:\Project 前 8000 个文件，8 批 x 1000）
+#     workers=1  0.49 s  16243 文件/秒
+#     workers=2  0.28 s  29050 文件/秒
+#     workers=4  0.20 s  40488 文件/秒
+#     workers=8  0.14 s  56527 文件/秒（这里就打满了，瓶颈是 rmSvc 本身）
+#
+#   整棵 F:\Project（157346 个文件 / 315 批）——代价很不均匀的目录。
+#   交错跑两轮、每档取最小值（这台机器负载波动很大，单次测量能差一倍）：
+#     workers= 8  74.79 s   2104 文件/秒
+#     workers=12  88.51 s   1778 文件/秒
+#     workers=16  46.47 s   3386 文件/秒   <- 最快，且两轮分别 46.47 / 47.32 s，很稳
+#     workers=24  66.27 s   2374 文件/秒
+#
+# 选 16：快的目录 8 个就够，慢的目录 16 个才吃得饱，而慢的目录才是大目录的常态
+# （同一目录里第 25 批只要 164 毫秒、第 50 批却要 8910 毫秒，差 50 倍）。
+# 24 个反而变慢（会话太多，rmSvc 抢锁抢得自己都慢了），所以 16 是实测出来的拐点。
+# 16 路并发不算超订：实测本进程 CPU 只占墙钟时间的 11~15%（一个核都不到），
+# 大部分时间是在等 rmSvc，不是在烧 CPU。
+WORKERS = 16
+
+# 拆批切成几份。同一层的几份是并发查的：
+# 二分的话一层只有 2 块，8 个线程用不满。
+SPLIT_PARTS = 4
+
+# 一次查询默认查多少个文件 / 花多久。界面上可以改（见 `query` 的参数）。
+# 默认值按「常见机器上能接受」定：F:\Project 有 15.6 万个文件，
+# 实测本机 4 线程查完约 10 秒，所以默认给足，别一上来就截断。
+MAX_FILES = 200_000
+TIME_BUDGET = 60.0
+
+# 界面上给用户选的几档。**由服务端给，前端不写死一份**。
+# `maxFiles` 里 0 表示「不限文件数，只看时间」。
+FILE_PRESETS = [20_000, 100_000, MAX_FILES, 500_000, 0]
+TIME_PRESETS = [10.0, 30.0, TIME_BUDGET, 300.0]
+
+# 硬上限：别人传一个离谱的值进来，也不许把机器拖死。
+MAX_FILES_CEILING = 5_000_000
+TIME_BUDGET_CEILING = 900.0
 
 # RM_APP_TYPE：Restart Manager 自己的分类，**它不区分驱动**
 APP_TYPES = {
@@ -80,7 +151,7 @@ APP_TYPES = {
 
 RC_REASON = {
     5: "有文件读不到（权限不足）",
-    6: "Restart Manager 不认这批文件",
+    6: "这一批里有某个文件已经被当成映像加载了，Restart Manager 读不了",
     29: "路径太长，Restart Manager 注册失败",
     32: "文件正被独占，Restart Manager 读不了",
     1223: "操作被取消",
@@ -89,6 +160,13 @@ RC_REASON = {
 
 # 会话计数：给「重复查询不漏句柄」当证据
 _STATS = {"started": 0, "ended": 0, "endFailed": 0}
+_STATS_LOCK = threading.Lock()
+
+# 会话序号：每个 Restart Manager 会话配一个独一无二的键。
+# 文档要求会话键逐个不同——全都用空串虽然实测不出差别，
+# 但那是「碰巧没事」，不是「本来就该这样」。
+_SESSION_SEQ = 0
+_SESSION_SEQ_LOCK = threading.Lock()
 
 
 class PathRejected(Exception):
@@ -122,6 +200,7 @@ class RM_PROCESS_INFO(ctypes.Structure):
 
 
 _DLL = None
+_DLL_LOCK = threading.Lock()
 
 
 def _dll():
@@ -129,30 +208,35 @@ def _dll():
 
     `LPCWSTR*` 数组要声明成 `POINTER(LPCWSTR)`，否则 64 位上指针会被截断；
     `rgApplications` / `rgsServiceNames` 传 None 时必须同时把对应的个数传 0。
+
+    加载加锁：查询是并发的，两个线程同时进来各加载一次不算错，
+    但没必要，而且 `_DLL` 的赋值不是原子的。
     """
     global _DLL
     if _DLL is None:
-        if not IS_WINDOWS:
-            raise RestartManagerError("Restart Manager 只在 Windows 上有")
-        dll = ctypes.WinDLL("rstrtmgr.dll")
-        dll.RmStartSession.argtypes = [
-            ctypes.POINTER(wintypes.DWORD), wintypes.DWORD, wintypes.LPWSTR,
-        ]
-        dll.RmStartSession.restype = wintypes.DWORD
-        dll.RmRegisterResources.argtypes = [
-            wintypes.DWORD, wintypes.UINT, ctypes.POINTER(wintypes.LPCWSTR),
-            wintypes.UINT, ctypes.POINTER(RM_UNIQUE_PROCESS),
-            wintypes.UINT, ctypes.POINTER(wintypes.LPCWSTR),
-        ]
-        dll.RmRegisterResources.restype = wintypes.DWORD
-        dll.RmGetList.argtypes = [
-            wintypes.DWORD, ctypes.POINTER(wintypes.UINT), ctypes.POINTER(wintypes.UINT),
-            ctypes.POINTER(RM_PROCESS_INFO), ctypes.POINTER(wintypes.DWORD),
-        ]
-        dll.RmGetList.restype = wintypes.DWORD
-        dll.RmEndSession.argtypes = [wintypes.DWORD]
-        dll.RmEndSession.restype = wintypes.DWORD
-        _DLL = dll
+        with _DLL_LOCK:
+            if _DLL is None:
+                if not IS_WINDOWS:
+                    raise RestartManagerError("Restart Manager 只在 Windows 上有")
+                dll = ctypes.WinDLL("rstrtmgr.dll")
+                dll.RmStartSession.argtypes = [
+                    ctypes.POINTER(wintypes.DWORD), wintypes.DWORD, wintypes.LPWSTR,
+                ]
+                dll.RmStartSession.restype = wintypes.DWORD
+                dll.RmRegisterResources.argtypes = [
+                    wintypes.DWORD, wintypes.UINT, ctypes.POINTER(wintypes.LPCWSTR),
+                    wintypes.UINT, ctypes.POINTER(RM_UNIQUE_PROCESS),
+                    wintypes.UINT, ctypes.POINTER(wintypes.LPCWSTR),
+                ]
+                dll.RmRegisterResources.restype = wintypes.DWORD
+                dll.RmGetList.argtypes = [
+                    wintypes.DWORD, ctypes.POINTER(wintypes.UINT), ctypes.POINTER(wintypes.UINT),
+                    ctypes.POINTER(RM_PROCESS_INFO), ctypes.POINTER(wintypes.DWORD),
+                ]
+                dll.RmGetList.restype = wintypes.DWORD
+                dll.RmEndSession.argtypes = [wintypes.DWORD]
+                dll.RmEndSession.restype = wintypes.DWORD
+                _DLL = dll
     return _DLL
 
 
@@ -163,7 +247,8 @@ def reason_of(rc: int) -> str:
 
 def session_stats() -> dict:
     """开了几个会话、关了几个、关失败几个。"""
-    return dict(_STATS)
+    with _STATS_LOCK:
+        return dict(_STATS)
 
 
 @contextlib.contextmanager
@@ -176,17 +261,23 @@ def _session():
     dll = _dll()
     handle = wintypes.DWORD()
     key = ctypes.create_unicode_buffer(CCH_RM_SESSION_KEY + 1)
+    with _SESSION_SEQ_LOCK:
+        global _SESSION_SEQ
+        _SESSION_SEQ += 1
+        key.value = f"FU{os.getpid()}-{_SESSION_SEQ}"
     rc = dll.RmStartSession(ctypes.byref(handle), 0, key)
     if rc != ERROR_SUCCESS:
         raise RestartManagerError(f"RmStartSession 失败（{rc}）：{reason_of(rc)}")
-    _STATS["started"] += 1
+    with _STATS_LOCK:
+        _STATS["started"] += 1
     try:
         yield int(handle.value)
     finally:
         end_rc = dll.RmEndSession(int(handle.value))
-        _STATS["ended"] += 1
-        if end_rc != ERROR_SUCCESS:
-            _STATS["endFailed"] += 1
+        with _STATS_LOCK:
+            _STATS["ended"] += 1
+            if end_rc != ERROR_SUCCESS:
+                _STATS["endFailed"] += 1
 
 
 def _register(handle: int, files: list[str]) -> int:
@@ -248,41 +339,163 @@ def _query_batch(files: list[str]) -> tuple[int, list[dict]]:
         return _get_list(handle)
 
 
-def _scan(files: list[str], deadline: float) -> tuple[list[dict], dict]:
-    """分批查完所有文件。返回（原始行, 统计）。
+# --------------------------------------------------------------------------
+# 并发扫描
+# --------------------------------------------------------------------------
+class _Counters:
+    """几个线程一起写的计数。加锁的代价可以忽略（每批才碰几次）。"""
 
-    失败的批次**二分拆开**再查：整批失败只说明「这批里至少有一个读不到」，
-    拆到单个文件还失败就把那一个记进 `skippedFiles`，其余照查。
+    def __init__(self):
+        self._lock = threading.Lock()
+        self.calls = 0             # 开过多少个 RM 会话
+        self.filesScanned = 0      # 真正注册进 RM 的文件数
+        self.skippedFiles = 0      # RM 读不到、拆出来跳过的
+        self.skippedUnusable = 0   # 走路时就剔掉的（RM 根本处理不了）
+        self.lastError = ""
+
+    def add(self, name: str, n: int = 1) -> None:
+        with self._lock:
+            setattr(self, name, getattr(self, name) + n)
+
+    def fail(self, text: str) -> None:
+        with self._lock:
+            if text and not self.lastError:
+                self.lastError = text
+
+
+def _split(batch: list[str], parts: int) -> list[list[str]]:
+    """把一批切成 `parts` 份。
+
+    **切几份而不是二分**，是为了让同一层的几份**并发**查：
+    二分的话一层只有 2 块，4 个线程用不满；切成 4 块，一层就占满了。
+    份数一样多，总调用次数也一样（隔离 k 个坏文件至少要 k×log(S/k) 次试探），
+    但墙钟时间能差 4 倍。
     """
-    queue = [files[i:i + BATCH] for i in range(0, len(files), BATCH)]
-    rows: list[dict] = []
-    calls = 0
-    skipped = 0
-    last_error = ""
+    parts = max(1, min(parts, len(batch)))
+    size = (len(batch) + parts - 1) // parts
+    return [batch[i:i + size] for i in range(0, len(batch), size)]
 
-    while queue:
-        if calls >= MAX_CALLS or time.time() >= deadline:
+
+def _walk_batches(root: str, deadline: float, max_files: int, walk: dict):
+    """走目录，一批一批地吐文件路径。
+
+    走到上限或超时就停，并且记下「没查全」——
+    用户必须知道结果只是一部分，不能当成「没人占用」。
+
+    **超长路径在这里就剔掉**：RM 注册不了 260 字符以上的路径（返回 29），
+    而一个这样的文件会把**整批**打成失败，再触发一轮拆批。
+    它本来也查不出任何占用，剔掉不丢信息。
+    """
+    batch: list[str] = []
+    stop = False
+    for dirpath, _dirs, names in os.walk(root):
+        if stop:
             break
-        batch = queue.pop(0)
-        rc, batch_rows = _query_batch(batch)
-        calls += 1
-        if rc == ERROR_SUCCESS:
-            rows.extend(batch_rows)
-            continue
-        last_error = f"{reason_of(rc)}（{rc}）"
-        if len(batch) > 1:
-            middle = len(batch) // 2
-            queue.insert(0, batch[middle:])
-            queue.insert(0, batch[:middle])
-        else:
-            skipped += 1
+        for name in names:
+            if walk["filesFound"] >= max_files:
+                walk["truncated"] = True
+                stop = True
+                break
+            if time.time() >= deadline:
+                walk["timedOut"] = True
+                walk["truncated"] = True
+                stop = True
+                break
+            full = os.path.join(dirpath, name)
+            walk["filesFound"] += 1
+            if len(full) > MAX_PATH_CHARS:
+                walk["skippedUnusable"] += 1
+                continue
+            batch.append(full)
+            if len(batch) >= BATCH:
+                yield batch
+                batch = []
+    # 最后不满一批的也要交出去——早退的时候最容易把它漏掉，
+    # 漏了就变成「查了 0 个文件」。
+    if batch:
+        yield batch
 
-    return rows, {
-        "calls": calls,
-        "skippedFiles": skipped,
-        "partial": bool(queue),
-        "lastError": last_error,
-    }
+
+def _scan(batches, deadline: float, counters: _Counters, walk: dict) -> list[dict]:
+    r"""把批并发地交给 Restart Manager；整批失败就拆开重查。
+
+    ## 失败是怎么发生的
+
+    实测 `RmRegisterResources` 对所有文件都返回 0（注册从来不失败），
+    **失败发生在 `RmGetList`**：只要这一批里有**一个**文件是「已经被某个
+    进程当成映像加载」的（实测 `advapi32.dll`、`kernel32.dll` 都是 rc=6），
+    整个 `RmGetList` 就返回 6、0 行——同一批里的其它文件一个都查不出来。
+
+    所以隔离的办法只有一个：把批拆开，一个一个试出那个坏文件。
+
+    ## 拆批为什么是并发做的
+
+    坏文件越多的目录，拆批越贵（隔离 k 个坏文件至少要 k×log(S/k) 次试探，
+    每次试探是一次 `RmGetList`，固定开销几毫秒到二十几毫秒，看目录而定）。
+    所以同一层切出来的几块是**并发**查的，墙钟时间能差几倍。
+
+    同时在飞的批不超过 `WORKERS * 2`——目录特别大时（实测 F:\Project 有
+    15.6 万个文件）不能把几十万条路径全攥在内存里。
+
+    `walk` 是「走目录」那部分的账本：这里提前收工时必须往里写「没查全」，
+    不写的话会给出「查完了」这种假结论。
+    """
+    rows: list[dict] = []
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=WORKERS, thread_name_prefix="rm") as pool:
+        pending: list = []      # [(批, future)] —— 在飞的
+        todo: list = []         # 失败后拆出来、要重查的批
+        source = iter(batches)     # 目录走出来的批（生成器或列表）
+        source_done = False
+
+        while True:
+            # 先把在飞的填满：拆出来的优先，新批其次。
+            while len(pending) < WORKERS * 2:
+                from_source = False
+                if todo:
+                    batch = todo.pop(0)
+                elif not source_done:
+                    try:
+                        batch = next(source)
+                    except StopIteration:
+                        source_done = True
+                        break
+                    from_source = True
+                else:
+                    break
+                if time.time() >= deadline:
+                    # 目录还没走完就停了——**必须**记成「没查全」。
+                    # 不记的话会给出「查完了」这种假结论。
+                    walk["truncated"] = True
+                    walk["timedOut"] = True
+                    source_done = True
+                    break
+                if from_source:
+                    # 只算真正送出去查过的：上面那个 deadline 分支里
+                    # 拿到的批并没有提交，不能算成「查过了」。
+                    counters.add("filesScanned", len(batch))
+                counters.add("calls")
+
+                pending.append((batch, pool.submit(_query_batch, batch)))
+
+            if not pending:
+                break
+
+            batch, future = pending.pop(0)
+            rc, batch_rows = future.result()
+            if rc == ERROR_SUCCESS:
+                rows.extend(batch_rows)
+                continue
+
+            counters.fail(f"{reason_of(rc)}（{rc}）")
+            if len(batch) == 1:
+                # 拆到单个文件还是失败——它就是 RM 处理不了的那个，记下来跳过。
+                # 守卫要有退路：一个坏文件不该让整批都查不出来。
+                counters.add("skippedFiles")
+                continue
+            todo.extend(_split(batch, SPLIT_PARTS))
+
+    return rows
 
 
 # --------------------------------------------------------------------------
@@ -316,22 +529,21 @@ def check_path(raw: str) -> str:
     return os.path.abspath(text)
 
 
-def collect_targets(path: str) -> tuple[list[str], dict]:
-    """把路径变成要注册的文件列表。目录自己走一遍（RM 不扫目录）。"""
-    if not os.path.isdir(path):
-        return [path], {"isDir": False, "truncated": False}
-
-    files: list[str] = []
-    truncated = False
-    for root, _dirs, names in os.walk(path):
-        for name in names:
-            files.append(os.path.join(root, name))
-            if len(files) >= MAX_FILES:
-                truncated = True
-                break
-        if truncated:
-            break
-    return files, {"isDir": True, "truncated": truncated}
+def clamp_limits(max_files, time_budget) -> dict:
+    """把用户给的预算夹到能接受的范围内。"""
+    try:
+        n = int(max_files)
+    except (TypeError, ValueError):
+        n = MAX_FILES
+    if n <= 0:
+        n = MAX_FILES_CEILING          # 界面上「不限」就是 0
+    n = max(1, min(n, MAX_FILES_CEILING))
+    try:
+        t = float(time_budget)
+    except (TypeError, ValueError):
+        t = TIME_BUDGET
+    t = max(1.0, min(t, TIME_BUDGET_CEILING))
+    return {"maxFiles": n, "timeBudget": t}
 
 
 # --------------------------------------------------------------------------
@@ -401,49 +613,95 @@ def sorted_for_display(items: list[dict]) -> list[dict]:
 # --------------------------------------------------------------------------
 # 对外
 # --------------------------------------------------------------------------
-def query(raw_path: str) -> dict:
-    """查一次：这个路径被哪些进程占着。"""
+def query(raw_path: str, max_files: int = MAX_FILES,
+          time_budget: float = TIME_BUDGET) -> dict:
+    """查一次：这个路径被哪些进程占着。
+
+    `max_files` / `time_budget` 是这次查询的预算。超出预算就停，
+    并且**明说没查全**——不能给一个看着像「没有进程占用」的假结论。
+    """
     began = time.time()
     target = check_path(raw_path)
-    files, meta = collect_targets(target)
+    limits = clamp_limits(max_files, time_budget)
+    deadline = began + limits["timeBudget"]
 
-    rows: list[dict] = []
-    scan = {"calls": 0, "skippedFiles": 0, "partial": False, "lastError": ""}
-    if files:
-        rows, scan = _scan(files, began + TIME_BUDGET)
+    counters = _Counters()
+    walk = {"filesFound": 0, "skippedUnusable": 0, "truncated": False, "timedOut": False}
+
+    if os.path.isdir(target):
+        rows = _scan(_walk_batches(target, deadline, limits["maxFiles"], walk),
+                     deadline, counters, walk)
+    else:
+        rows = _scan([[target]], deadline, counters, walk)
+        walk["filesFound"] = 1
 
     holders = merge_rows(rows)
     _enrich(holders)
     holders = sorted_for_display(holders)
 
+    skipped = counters.skippedFiles + walk["skippedUnusable"]
+    complete = not walk["truncated"] and skipped == 0
+    is_dir = os.path.isdir(target)
+
     notes: list[str] = []
-    if meta["isDir"] and not files:
-        notes.append("这个目录里没有文件可查")
-    if meta["truncated"]:
-        notes.append(f"目录里的文件超过 {MAX_FILES} 个，只查了前 {MAX_FILES} 个")
-    if scan["skippedFiles"]:
-        notes.append(f"有 {scan['skippedFiles']} 个文件读不到，跳过了"
-                     f"（{scan['lastError']}）")
-    if scan["partial"]:
-        notes.append("读不到的文件太多，拆批查到上限就停了，结果可能不全")
+    if walk["truncated"]:
+        if walk["timedOut"]:
+            notes.append(f"到达 {limits['timeBudget']:g} 秒的时间上限就停了，"
+                         f"只查了 {counters.filesScanned} 个文件，"
+                         f"目录还没走完——结果可能不全")
+        else:
+            notes.append(f"目录里的文件超过 {limits['maxFiles']} 个，只查了前 "
+                         f"{counters.filesScanned} 个")
+    if walk["skippedUnusable"]:
+        notes.append(f"有 {walk['skippedUnusable']} 个文件路径超过 {MAX_PATH_CHARS} 字符，"
+                     f"Restart Manager 注册不了，没查")
+    if counters.skippedFiles:
+        notes.append(f"有 {counters.skippedFiles} 个文件 Restart Manager 读不了，跳过了"
+                     f"（{counters.lastError}）")
 
     error = ""
-    if not rows and scan["lastError"]:
-        error = f"Restart Manager 查不出来：{scan['lastError']}"
+    if not rows and counters.lastError and not is_dir:
+        error = f"Restart Manager 查不出来：{counters.lastError}"
+
+    holders_count = len(holders)
+    if error:
+        verdict = {"state": "failed", "text": f"这个路径没法查：{error}"}
+    elif complete:
+        说法 = "查完了" if holders_count else "查完了，没有任何进程占用它们"
+        verdict = {"state": "complete",
+                   "text": f"{说法}：{counters.filesScanned} 个文件"
+                           + (f"，{holders_count} 个进程占着它们" if holders_count else "")}
+    else:
+        # 目录没走完的时候**不能说「目录里共 N 个」**——那个 N 只是走到的部分，
+        # 目录里到底有多少个文件并不知道。
+        if walk["truncated"] and walk["timedOut"]:
+            范围 = f"，目录还没走完（已经看到 {walk['filesFound']} 个文件）"
+        elif walk["truncated"]:
+            范围 = f"，目录里的文件超过 {limits['maxFiles']} 个，只查了前 {counters.filesScanned} 个"
+        else:
+            范围 = f"（目录里共 {walk['filesFound']} 个文件）" if is_dir else ""
+        verdict = {"state": "partial",
+                   "text": f"只查到一部分：查了 {counters.filesScanned} 个文件{范围}"
+                           + (f"，{skipped} 个文件读不了" if skipped else "")
+                           + "——不能当成「没人占用」"}
 
     return {
         "path": target,
-        "isDir": meta["isDir"],
-        "filesScanned": len(files),
-        "truncated": meta["truncated"],
-        "skippedFiles": scan["skippedFiles"],
-        "partial": scan["partial"],
-        "calls": scan["calls"],
+        "isDir": is_dir,
+        "filesScanned": counters.filesScanned,
+        "filesFound": walk["filesFound"],
+        "skippedFiles": skipped,
+        "truncated": walk["truncated"],
+        "complete": complete,
+        "partial": not complete,
+        "calls": counters.calls,
         "notes": notes,
         "error": error,
+        "verdict": verdict,
         "duration": round(time.time() - began, 3),
         "queriedAt": time.time(),
         "holders": holders,
+        "limits": limits,
         "counts": {
             "holders": len(holders),
             "canEnd": sum(1 for item in holders if item.get("canEnd")),

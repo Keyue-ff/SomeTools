@@ -86,6 +86,37 @@ def test_状态(客户端):
     assert st["limits"]["maxFiles"] == locker.MAX_FILES
 
 
+def test_状态里有给界面的预算档位(客户端):
+    """档位由服务端给，前端不写死一份。"""
+    st = 客户端.data("/api/status")
+    assert st["presets"]["maxFiles"], st
+    assert st["presets"]["timeBudget"], st
+    assert locker.MAX_FILES in st["presets"]["maxFiles"]
+    assert locker.TIME_BUDGET in st["presets"]["timeBudget"]
+
+
+def test_查询可以带预算(客户端, sandbox):
+    """预算从接口传进来，不合用的值由服务端夹住。"""
+    for i in range(6):
+        (sandbox / f"f{i}.bin").write_bytes(b"x")
+    结果 = 客户端.post_data("/api/query", {"path": str(sandbox), "maxFiles": 3})
+    assert 结果["filesScanned"] == 3
+    assert 结果["truncated"] is True
+    assert 结果["verdict"]["state"] == "partial"
+
+
+def test_预算里的怪值不会把服务搞挂(客户端, sandbox):
+    """传垃圾值也只会被夹住，不能变成 500。"""
+    目标 = sandbox / "free.bin"
+    目标.write_bytes(b"x")
+    for 坏值 in ("瞎写", -1, None, 10 ** 12):
+        回复 = 客户端.post_any("/api/query",
+                               {"path": str(目标), "maxFiles": 坏值, "timeBudget": 坏值})
+        assert 回复["ok"] is True, 回复
+        assert 回复["data"]["limits"]["maxFiles"] <= locker.MAX_FILES_CEILING
+        assert 回复["data"]["limits"]["timeBudget"] <= locker.TIME_BUDGET_CEILING
+
+
 def test_查询返回结构(客户端, sandbox):
     目标 = sandbox / "free.bin"
     目标.write_bytes(b"x")

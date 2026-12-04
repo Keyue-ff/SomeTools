@@ -26,6 +26,22 @@
 </header>
 
 <main class="main" id="main">
+  <!-- 作用说明：这个工具解决什么、怎么用、边界在哪 -->
+  <section class="explain" id="intro">
+    <div class="explain-item">
+      <span class="tag tag-info">解决什么</span>
+      <span>文件删不掉、提示「正在使用中」——这个工具查出<b>是哪个进程占着它</b>，让你知道该关掉谁。</span>
+    </div>
+    <div class="explain-item">
+      <span class="tag tag-info">怎么用</span>
+      <span>粘一个文件或目录路径 → 点「查询」→ 列表里就是占用它的进程 → 勾上 → 点「结束所选」。</span>
+    </div>
+    <div class="explain-item">
+      <span class="tag tag-warn">边界</span>
+      <span>只查本机文件（网络路径不行）；已经被当成映像加载的 DLL、Restart Manager 读不了的系统文件查不出来；目录很大时要花时间，下面能调「最多查多少文件 / 最多花多久」，<b>没查全会明说</b>，不会假装「没人占用」。</span>
+    </div>
+  </section>
+
   <!-- 路径 -->
   <section class="pathbar">
     <div class="field">
@@ -40,13 +56,30 @@
     <p class="hint" id="hint">文件直接粘路径；「选择…」只能选目录。</p>
   </section>
 
+  <!-- 这次查询的预算：大目录查不完时，得让用户知道边界在哪 -->
+  <section class="budget" id="budget">
+    <div class="field">
+      <span>最多查多少个文件</span>
+      <select id="selFiles"></select>
+    </div>
+    <div class="field">
+      <span>最多花多久</span>
+      <select id="selTime"></select>
+    </div>
+    <p class="hint" id="budgetHint">目录里的文件比这个上限多时，只会查前面一部分，并明确告诉你。</p>
+  </section>
+
   <!-- 统计 -->
   <section class="stats" id="stats">
     <div class="stat"><span class="stat-label">占用进程</span><b id="stHolders">—</b></div>
     <div class="stat"><span class="stat-label">可结束</span><b id="stCanEnd">—</b></div>
     <div class="stat"><span class="stat-label">查的文件</span><b id="stFiles">—</b></div>
+    <div class="stat"><span class="stat-label">跳过的</span><b id="stSkipped">—</b></div>
     <div class="stat"><span class="stat-label">查询用时</span><b id="stDuration">—</b></div>
   </section>
+
+  <!-- 结论：查完了 / 只查到一部分 / 没法查 -->
+  <section class="verdict" id="verdict" hidden><span id="verdictText"></span></section>
 
   <!-- 结果里的提醒（截断 / 读不到的文件） -->
   <section class="notes" id="notes" hidden></section>

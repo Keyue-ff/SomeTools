@@ -25,12 +25,18 @@
     btn.disabled = true;
     btn.textContent = '查询中…';
     try {
-      result = await api('/api/query', { path });
+      result = await api('/api/query', {
+        path,
+        maxFiles: Number($('selFiles').value),
+        timeBudget: Number($('selTime').value),
+      });
       state = 'ok';
       errorText = '';
       render(false);        // 新结果来了，旧的勾选作废（进程可能已经变了）
       const n = (result.counts || {}).holders || 0;
-      toast(n ? `有 ${n} 个进程占着它` : '没有任何进程占用它', n ? 'ok' : '');
+      const 结论 = (result.verdict || {}).state;
+      if (结论 === 'partial') toast('只查到一部分，详情看结果上方的说明', 'err');
+      else toast(n ? `有 ${n} 个进程占着它` : '没有任何进程占用它', n ? 'ok' : '');
     } catch (err) {
       // 路径不存在 / 网络路径 / 太长：服务端给了人话，直接摆在空态里
       result = null;
@@ -66,6 +72,7 @@
     setText($('stHolders'), result ? counts.holders ?? 0 : '—');
     setText($('stCanEnd'), result ? counts.canEnd ?? 0 : '—');
     setText($('stFiles'), result ? result.filesScanned : '—');
+    setText($('stSkipped'), result ? result.skippedFiles : '—');
     setText($('stDuration'), result ? fmtDuration(result.duration) : '—');
 
     if (!保留勾选) picked.clear();
@@ -79,6 +86,7 @@
     $('empty').hidden = all.length !== 0;
     if (all.length === 0) setText($('empty'), emptyText());
 
+    renderVerdict();
     renderNotes();
     $('queryChip').hidden = !result;
     if (result) setText($('queryChipText'), `${result.isDir ? '目录' : '文件'} · ${fmtTime(result.queriedAt)}`);
@@ -87,13 +95,22 @@
     updatePickInfo();
   }
 
+  /* 结论横幅：查完了 / 只查到一部分 / 没法查。三种颜色不一样。 */
+  function renderVerdict() {
+    const box = $('verdict');
+    const 结论 = (result && result.verdict) || null;
+    box.hidden = !结论;
+    if (!结论) return;
+    box.className = 'verdict is-' + (结论.state || 'partial');
+    setText($('verdictText'), 结论.text || '');
+  }
+
   /* 三种空态必须分清：还没查 / 路径不合用 / 真的没人占 */
   function emptyText() {
     if (state === 'error') return errorText;
     if (!result) return '还没查。给一个文件或目录路径，点「查询」。';
-    const 范围 = result.isDir ? `查了 ${result.filesScanned} 个文件。` : '';
-    if (result.error) return `${result.error}。${范围}`;
-    return `没有任何进程占用它。${范围}`;
+    const 结论 = (result.verdict || {}).text;
+    return 结论 || '没有找到占用它的进程。';
   }
 
   function renderNotes() {
@@ -149,7 +166,8 @@
     return tr;
   }
 
-  /* 查询用时：不到一秒给毫秒，否则给秒——一次查询常在 5~60 毫秒之间 */
+  /* 查询用时：不到一秒给毫秒，否则给秒——查单个文件常在 50~80 毫秒之间，
+     查大目录要好几秒 */
   function fmtDuration(seconds) {
     const n = Number(seconds) || 0;
     return n < 1 ? `${Math.round(n * 1000)} 毫秒` : `${n.toFixed(2)} 秒`;
@@ -230,17 +248,42 @@
     });
   }
 
-  /* 上限是服务端量的（路径 259 字符、目录 2000 个文件），别在前端写死一份 */
+  /* 上限与档位都是服务端量的（路径 259 字符、并发度、几档预算），
+     别在前端写死一份 */
   async function 拉上限() {
     try {
       const st = await api('/api/status', null, 'GET');
       const limits = (st && st.limits) || {};
       if (!limits.maxPathChars) return;
       setText($('hint'), `文件直接粘路径；「选择…」只能选目录。`
-        + `路径最长 ${limits.maxPathChars} 字符，目录一次最多查 ${limits.maxFiles} 个文件。`);
+        + `路径最长 ${limits.maxPathChars} 字符。`);
+      fillPresets($('selFiles'), (st.presets || {}).maxFiles || [], limits.maxFiles,
+        (n) => (n === 0 ? '不限（只看时间）' : `${fmtCount(n)} 个`));
+      fillPresets($('selTime'), (st.presets || {}).timeBudget || [], limits.timeBudget,
+        (n) => (n >= 60 ? `${Math.round(n / 60)} 分钟` : `${n} 秒`));
+      setText($('budgetHint'), `目录里的文件比上限多时只查前面一部分，并明确告诉你；`
+        + `上限也可以调大。`);
     } catch (err) {
       // 拿不到就留着页面上的默认说明，不打扰用户
     }
+  }
+
+  /* 档位由服务端给；选中默认值（找不到就选最大的那个，别选 0） */
+  function fillPresets(select, values, current, label) {
+    select.textContent = '';
+    for (const value of values) {
+      const opt = el('option', '', label(value));
+      opt.value = String(value);
+      select.appendChild(opt);
+    }
+    const want = String(current);
+    const hit = Array.from(select.options).find((o) => o.value === want);
+    select.value = hit ? want : select.options[select.options.length - 1].value;
+  }
+
+  function fmtCount(n) {
+    if (n >= 10000) return `${Math.round(n / 10000)} 万`;
+    return String(n);
   }
 
   /* 刷新页面不该丢掉刚查到的结果 */

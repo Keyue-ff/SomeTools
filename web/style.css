@@ -8,6 +8,9 @@
 :root {
   --accent: #1d6fd8;
   --accent-soft: #e8f0fe;
+  /* 表格最小宽度。母本 .ptable 用 var(--ptable-min, 980px)，
+     加列时只改这一个数字，不用重写整条规则。 */
+  --ptable-min: 980px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -29,17 +32,6 @@ body {
   flex-direction: column;
 }
 
-/* --------------------------------------------------------------- 顶栏 */
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 20px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-  flex: 0 0 auto;
-}
-
 .logo {
   width: 34px;
   height: 34px;
@@ -53,51 +45,7 @@ body {
   letter-spacing: .5px;
 }
 
-.bar-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.scan-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--text-2);
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-}
-
-.scan-chip i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ok);
-}
-
-/* --------------------------------------------------------------- 主体 */
-.main {
-  flex: 1 1 auto;
-  overflow: auto;
-  padding: 18px 20px 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.grow { flex: 1 1 auto; }
 .mono { font-family: var(--mono); font-size: 12.5px; }
-
-.empty {
-  margin: 40px auto;
-  color: var(--text-3);
-  font-size: 13.5px;
-  text-align: center;
-}
 
 /* --------------------------------------------------------------- 路径栏 */
 .pathbar {
@@ -120,34 +68,66 @@ body {
   color: var(--text-3);
 }
 
-/* ------------------------------------------------------------- 统计卡 */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
+.explain-item b { color: var(--text-strong); }
+
+.tag {
+  flex: 0 0 auto;
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.stat {
+.tag-bad  { background: var(--bad-soft);  color: var(--bad); }
+.tag-warn { background: var(--warn-soft); color: var(--warn); }
+.tag-info { background: var(--info-soft); color: var(--info); }
+
+/* --------------------------------------------------------------- 预算栏 */
+.budget {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  padding: 12px 14px 14px;
   box-shadow: var(--shadow-sm);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 14px;
+  align-items: start;
 }
 
-.stat-label {
-  font-size: 11.5px;
-  color: var(--text-3);
+.budget .hint { grid-column: 1 / -1; margin: 0; }
+
+/* --------------------------------------------------------------- 结论 */
+/* 查完了：绿。只查到一部分：橙——别让它看起来像「没人占用」。 */
+.verdict {
+  border-radius: var(--radius-sm);
+  padding: 11px 14px;
+  font-size: 13px;
+  font-weight: 550;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text-2);
 }
 
-.stat b {
-  font-size: 21px;
-  font-weight: 650;
-  color: var(--text-strong);
-  font-variant-numeric: tabular-nums;
+.verdict.is-complete {
+  background: var(--ok-soft);
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+/* 没查全 —— 醒目一点，这是用户必须看到的一句 */
+.verdict.is-partial {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.verdict.is-failed {
+  background: var(--bad-soft);
+  border-color: var(--bad);
+  color: var(--bad);
 }
 
 /* --------------------------------------------------------------- 提醒 */
@@ -167,46 +147,6 @@ body {
   color: var(--warn);
 }
 
-/* --------------------------------------------------------------- 表格 */
-.tablewrap {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  overflow: auto;
-  box-shadow: var(--shadow-sm);
-}
-
-.ptable {
-  width: 100%;
-  /* 不给最小宽度的话，窄屏下各列会被挤扁，命令行那一列折成十几行、行高失控。
-     容器本来就能横向滚，让表格保持自然宽度。 */
-  min-width: 980px;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.ptable th {
-  text-align: left;
-  font-weight: 600;
-  font-size: 11.5px;
-  color: var(--text-3);
-  padding: 9px 10px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  white-space: nowrap;
-}
-
-.ptable td {
-  padding: 9px 10px;
-  border-bottom: 1px solid var(--line-soft);
-  vertical-align: top;
-}
-
-.ptable tr:last-child td { border-bottom: none; }
-.ptable tbody tr:hover { background: var(--surface-2); }
 .ptable tr.is-picked { background: var(--accent-soft); }
 /* 已经退出的进程：整行淡掉，一眼看出它不用管 */
 .ptable tr.is-gone td { color: var(--text-3); }
@@ -236,26 +176,6 @@ body {
   white-space: nowrap;
 }
 
-/* --------------------------------------------------------------- 操作栏 */
-.actionbar {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-md);
-}
-
-.pick-info {
-  font-size: 13px;
-  color: var(--text-strong);
-  font-weight: 600;
-}
-
 .check.inline {
   display: inline-flex;
   align-items: center;
@@ -273,12 +193,9 @@ body {
 .btn-danger:hover:not(:disabled) { filter: brightness(1.06); }
 .btn-danger:disabled { opacity: .5; cursor: not-allowed; }
 
-/* --------------------------------------------------------------- 窄屏 */
+/* 窄屏：顶栏换行、表格横向滚动，母本在 860px 断点上已经管了。
+   这里只留本工具自己的那一条。窄屏不藏列——给 td 加 display:none
+   会破坏表格的列结构，信息一个不丢，横向滚着看。 */
 @media (max-width: 720px) {
-  .bar { flex-wrap: wrap; }
-  .bar-right { margin-left: 0; width: 100%; }
   .pathbar .input-row { flex-wrap: wrap; }
-  /* 窄屏不藏列：给 td 加 display:none 会破坏表格的列结构。
-     信息一个不丢，横向滚着看。 */
-  .ptable { min-width: 980px; }
 }
