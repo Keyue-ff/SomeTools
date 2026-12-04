@@ -8,6 +8,7 @@
     _meta/kit.py      ->  各工具 core/_kit.py    （后端外壳：鉴权、静态服务、退出）
     _meta/webkit.js  ->  各工具 web/webkit.js  （前端底座：取令牌、发请求、弹提示）
     _meta/webkit.css ->  各工具 web/webkit.css （前端底座：配色变量、通用零件）
+    _meta/syskit.py  ->  系统类工具 core/_syskit.py （进程枚举 / 详情 / 结束 / 端口 / 窗口）
 
 为什么要复制而不是共享导入：工具必须能单独拷走运行，
 不能依赖 `../_kit` 这种上一级路径。
@@ -31,6 +32,7 @@ DISTRIBUTIONS = [
     (META / "kit.py", "_kit.py", "tools/{tool}/core", "toolkit"),
     (META / "webkit.js", "webkit.js", "tools/{tool}/web", "toolkit"),
     (META / "webkit.css", "webkit.css", "tools/{tool}/web", "toolkit"),
+    (META / "syskit.py", "_syskit.py", "tools/{tool}/core", "syskit"),
 ]
 
 # 控制台自己也用前端底座（它的界面是自己一套设计，只借零件）
@@ -41,6 +43,10 @@ CONSOLE_DISTRIBUTIONS = [
 
 # 收纳进来的既有项目，不参与分发
 EXTERNAL = {"LocalTrafficAnalyse", "WatchProgress"}
+
+# 系统类工具才需要进程底座（枚举 / 详情 / 结束 / 端口 / 窗口）。
+# 磁盘、诊断、命令面板那几个不碰进程，别给它们塞。
+SYSKIT = {"ZombieSweep", "StartupAudit", "FileUnlock", "PortLens"}
 
 
 def tool_dirs() -> list[Path]:
@@ -57,6 +63,8 @@ def targets_for(master: Path, name: str, template: str, kind: str,
     out = []
     for tool in tools:
         if kind == "toolkit" and tool.name in EXTERNAL:
+            continue
+        if kind == "syskit" and tool.name not in SYSKIT:
             continue
         if "{tool}" in template:
             folder = ROOT / template.format(tool=tool.name)
