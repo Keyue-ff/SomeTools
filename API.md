@@ -47,6 +47,21 @@
 | GET | `/api/sweep/clean` | 清理任务快照 `{state,index,total,current,error,result}` |
 | POST | `/api/sweep/clean` | `{confirm:true, scanId, paths[]}`，路径必须在本次扫描结果内 |
 | GET | `/api/sweep/export` | 查询参数 `format=json\|csv`，直接下载文件（不是 JSON 包） |
+| POST | `/api/sweep/deep` | `{scanId}`，对本次扫描的候选做深度复核（逐个文件判三档） |
+| GET | `/api/sweep/deep` | 深度复核快照 `{state,index,total,current,error,counts,elapsed,scanId}` |
+| POST | `/api/sweep/deep/cancel` | 取消深度复核 |
+
+`/api/sweep/scan` 的 `mode` 只有 `feature` 与 `full` 两种。「文件夹扫描」不是第三种模式，
+它是 `mode=full` 加上 `options.minSize=0`、`options.maxDepth=0`——同一个遍历，只把体积门槛关掉。
+
+深度复核跑完会把结论写回本次扫描结果，每个条目多两个字段：
+
+| 字段 | 取值 | 含义 |
+|---|---|---|
+| `tier` | `safe` / `risky` / `keep` | 可以放心删 / 有风险 / 不该删 |
+| `reason` | 一句话 | 凭什么这么判（扫描后变没变、有没有被占用、在不在资料目录、是不是程序文件） |
+
+`keep`（不该删）的条目在界面上不给勾选，清理接口也会直接拒绝。
 
 ## 空间 map（源：SpaceMap）
 

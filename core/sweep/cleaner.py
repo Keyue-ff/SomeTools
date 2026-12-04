@@ -4,6 +4,7 @@
   · 永远用 SHFileOperation + FOF_ALLOWUNDO，文件进回收站，能反悔
   · 一个文件一次调用，失败能精确归因到哪个文件
   · 删前再校验一遍：必须来自本次扫描结果、必须未被锁死、必须是普通文件
+  · 深度复核判定为「不该删」的条目，接口层同样拒绝（界面不给勾，接口也不放行）
   · 分批 + 间隔，不把磁盘队列打满
   · 任何失败都原样报告，绝不退化成 os.remove 硬删
 """
@@ -17,7 +18,7 @@ import sys
 import time
 from ctypes import wintypes
 
-from . import rules
+from . import deep, rules
 
 IS_WINDOWS = sys.platform.startswith("win")
 
@@ -96,6 +97,9 @@ def _check_file(path: str, item: dict) -> str:
     if (not stat.S_ISREG(info.st_mode) or attrs & rules.FILE_ATTRIBUTE_REPARSE_POINT
             or rules.file_signature(info) != item.get("signature")):
         return "文件在扫描后已变化，请重新扫描并确认"
+    if item.get("tier") == deep.TIER_KEEP:
+        # 深度复核判定「不该删」的，接口层也拒绝——界面不给勾，接口同样不放行
+        return f"深度复核判定为不该删：{item.get('reason') or '未通过安全复核'}"
     verdict = rules.classify(path, attributes=attrs)
     if verdict["locked"]:
         return f"已锁死：{verdict['reason']}"

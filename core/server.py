@@ -33,7 +33,8 @@ from .dup import quarantine
 from .dup.scanner import DEFAULT_EXCLUDES, DupScanJob
 from .map.scanner import TreeScanJob
 from .sort import config, ops
-from .sweep import cleaner, rules
+from .sweep import cleaner, deep, rules
+from .sweep.deep import DeepScanJob
 from .sweep.scanner import ScanJob, category_specs
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -147,6 +148,7 @@ class DiskApp:
 
         self.sweep = ScanJob()       # 清扫扫描
         self.clean = CleanJob()      # 清扫清理
+        self.deep = DeepScanJob()    # 清扫深度复核
         self.map = TreeScanJob()     # 空间图扫描
         self.dup = DupScanJob()      # 重复文件扫描
 
@@ -175,7 +177,11 @@ class DiskApp:
             "url": self.base + "/",
             "home": os.environ.get("USERPROFILE") or "",
             "modules": {
-                "sweep": {"state": sweep_snap["state"], "cleanState": self.clean.snapshot()["state"]},
+                "sweep": {
+                    "state": sweep_snap["state"],
+                    "cleanState": self.clean.snapshot()["state"],
+                    "deepState": self.deep.snapshot()["state"],
+                },
                 "map": {"state": map_snap["state"], "root": map_snap["root"]},
                 "dup": {"state": dup_snap["state"], "quarantine": quarantine.stats(BASE_DIR)},
                 "sort": {
@@ -244,6 +250,8 @@ class Handler(BaseHandler):
             self._ok(self.app.sweep.snapshot(limit=max(50, min(30000, limit))))
         elif path == "/api/sweep/clean":
             self._ok(self.app.clean.snapshot())
+        elif path == "/api/sweep/deep":
+            self._ok(self.app.deep.snapshot())
         elif path == "/api/sweep/export":
             fmt = (query.get("format") or ["json"])[0].lower()
             self._serve_export(fmt)
@@ -320,6 +328,11 @@ class Handler(BaseHandler):
             self._ok({"state": "cancelling"})
         elif path == "/api/sweep/clean":
             self._do_clean(payload)
+        elif path == "/api/sweep/deep":
+            self._do_deep(payload)
+        elif path == "/api/sweep/deep/cancel":
+            self.app.deep.stop()
+            self._ok({"state": "cancelling"})
 
         # 空间图
         elif path == "/api/map/scan":
@@ -377,7 +390,40 @@ class Handler(BaseHandler):
         except RuntimeError as exc:
             self._fail(str(exc))
             return
+        # 新扫描一开，上一次的深度复核结论就作废了
+        self.app.deep.reset()
         self._ok({"state": "running"})
+
+    def _do_deep(self, payload: dict) -> None:
+        """深度复核：在本次扫描给出的候选之上，逐个文件再判一次能不能放心删。"""
+        job = self.app.sweep
+        with job.lock:
+            scan_id = job.scan_id
+            state = job.state
+            items = list(job.items)
+        if state == "running":
+            self._fail("扫描还在进行，等它结束再复核")
+            return
+        if not items:
+            self._fail("还没有扫描结果，先扫描一次")
+            return
+        given = str(payload.get("scanId") or "")
+        if not given or given != scan_id:
+            self._fail("扫描结果已更新，请重新扫描并确认")
+            return
+        options = payload.get("options") or {}
+        if not isinstance(options, dict):
+            options = {}
+
+        def 写回(results: dict) -> None:
+            job.apply_deep(results, scan_id)
+
+        try:
+            self.app.deep.start(items, scan_id, options, on_done=写回)
+        except RuntimeError as exc:
+            self._fail(str(exc))
+            return
+        self._ok({"state": "running", "total": len(items)})
 
     def _do_clean(self, payload: dict) -> None:
         if payload.get("confirm") is not True:
@@ -459,6 +505,8 @@ class Handler(BaseHandler):
                         "modified": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(it["mtime"])),
                         "category": it["category"],
                         "risky": it.get("risky", False),
+                        "verdict": deep.TIER_LABELS.get(it.get("tier"), ""),
+                        "reason": it.get("reason", ""),
                     }
                     for it in items
                 ],
@@ -469,7 +517,7 @@ class Handler(BaseHandler):
         else:
             buf = io.StringIO()
             writer = csv.writer(buf, lineterminator="\r\n")
-            writer.writerow(["路径", "大小(字节)", "大小", "修改时间", "类目", "标记"])
+            writer.writerow(["路径", "大小(字节)", "大小", "修改时间", "类目", "标记", "深度复核", "复核依据"])
             for it in items:
                 writer.writerow([
                     it["path"],
@@ -478,6 +526,8 @@ class Handler(BaseHandler):
                     time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(it["mtime"])),
                     it["category"],
                     "可能是资料" if it.get("risky") else "",
+                    deep.TIER_LABELS.get(it.get("tier"), ""),
+                    it.get("reason", ""),
                 ])
             # 带 BOM，Excel 打开不乱码
             body = ("\ufeff" + buf.getvalue()).encode("utf-8")

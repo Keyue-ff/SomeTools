@@ -27,8 +27,6 @@
       <button class="tabbtn" data-tab="dup">重复文件</button>
       <button class="tabbtn" data-tab="sort">下载归档</button>
     </nav>
-
-    <div class="bar-note" id="barNote">四个工具合到一页</div>
   </header>
 
   <main class="views" id="views">
@@ -125,6 +123,7 @@
         <div class="modes" id="sw-modes">
           <button class="mode is-active" data-mode="feature">特征扫描</button>
           <button class="mode" data-mode="full">全量扫描</button>
+          <button class="mode" data-mode="folder">文件夹扫描</button>
         </div>
         <div class="bar-note" id="sw-barNote">只翻已知缓存目录，几秒钟出结果</div>
       </div>
@@ -144,7 +143,7 @@
                 <p class="soft">上面这些目录里，带系统属性或位于 Windows 目录下的文件会被自动锁死，只统计不清理。</p>
               </div>
 
-              <div id="sw-fullBox" hidden>
+              <div id="sw-rootBox" hidden>
                 <label class="field">
                   <span>从哪个目录开始</span>
                   <div class="input-row">
@@ -152,6 +151,9 @@
                     <button class="btn" id="sw-btnPickRoot">选择…</button>
                   </div>
                 </label>
+              </div>
+
+              <div id="sw-fullBox" hidden>
                 <div class="row3">
                   <label class="field">
                     <span>只列出大于</span>
@@ -181,6 +183,13 @@
                   </label>
                 </div>
                 <p class="soft">全量扫描会一个目录一个目录走，命中体积门槛的文件才进列表；系统目录、程序目录、.git 直接跳过。</p>
+              </div>
+
+              <div id="sw-folderBox" hidden>
+                <p class="soft">
+                  文件夹扫描只翻你指定的这一个目录，里面<b>所有</b>文件都列出来（不按体积过滤），适合把某个文件夹整个摊开看。
+                  底层走的和「全量扫描」是同一套遍历，区别只是这里把体积门槛关掉、深度不限。
+                </p>
               </div>
 
               <button class="btn btn-primary btn-lg" id="sw-btnScan">
@@ -239,6 +248,7 @@
                   <option value="size">按体积排序</option>
                   <option value="time">按修改时间</option>
                 </select>
+                <button class="btn btn-sm" id="sw-btnDeep">深度复核</button>
                 <div class="menu-wrap" id="sw-exportWrap">
                   <button class="btn btn-sm" id="sw-btnExport">导出</button>
                   <div class="menu" id="sw-exportMenu" hidden>
@@ -251,6 +261,17 @@
             </div>
 
             <div class="notice" id="sw-notice" hidden></div>
+
+            <div class="deepbox" id="sw-deepBox" hidden>
+              <div class="deep-line">
+                <span id="sw-deepText">深度复核</span>
+                <button class="btn btn-sm" id="sw-btnDeepCancel" hidden>取消</button>
+              </div>
+              <div class="track"><i id="sw-deepFill"></i></div>
+              <p class="soft" id="sw-deepHint">
+                复核只读元数据，不打开文件内容。复核完默认只勾「可以放心删」，「有风险」的由你自己决定，「不该删」的勾不上。
+              </p>
+            </div>
 
             <div class="table">
               <div class="thead">

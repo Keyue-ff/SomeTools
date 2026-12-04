@@ -640,6 +640,7 @@ window.DiskMate = (() => {
     let shown = 200;
     let scanTimer = null;         // 扫描进度
     let cleanTimer = null;        // 清理进度
+    let deepTimer = null;         // 深度复核进度
     let statusTimer = null;       // 空闲轮询
     let pendingPaths = [];
     let pendingScanId = '';
@@ -648,40 +649,63 @@ window.DiskMate = (() => {
 
     /* -------------------------------------------------------------- 模式 */
 
+    /* 三档的标签：跟后端 core/sweep/deep.py 里的 TIER_LABELS 一致 */
+    const 档位标签 = {
+      safe: '可以放心删',
+      risky: '有风险',
+      keep: '不该删',
+    };
+
     function setMode(next) {
       mode = next;
       document.querySelectorAll('#view-sweep .mode').forEach((b) => {
         b.classList.toggle('is-active', b.dataset.mode === next);
       });
       $('sw-featureBox').hidden = next !== 'feature';
-      $('sw-fullBox').hidden = next === 'feature';
+      $('sw-rootBox').hidden = next === 'feature';
+      $('sw-fullBox').hidden = next !== 'full';
+      $('sw-folderBox').hidden = next !== 'folder';
       if (next === 'feature') {
         setText($('sw-setupTitle'), '特征扫描：只看已知的缓存与临时目录');
         setText($('sw-setupLead'), '按目录特征直接命中系统缓存、浏览器缓存、开发工具缓存，不遍历全盘，几秒到十几秒结束。');
         setText($('sw-barNote'), '只翻已知缓存目录，几秒钟出结果');
-      } else {
+      } else if (next === 'full') {
         setText($('sw-setupTitle'), '全量扫描：一个目录一个目录走过去');
         setText($('sw-setupLead'), '从你指定的目录开始逐层遍历，命中体积门槛的文件才进列表。系统目录、程序目录、.git 会直接跳过。');
         setText($('sw-barNote'), '按目录逐层遍历，可设体积/深度/时间上限');
-        if (!$('sw-root').value) $('sw-root').value = $('sw-root').dataset.home || '';
+      } else {
+        setText($('sw-setupTitle'), '文件夹扫描：把一个文件夹整个摊开看');
+        setText($('sw-setupLead'), '只翻你指定的这一个目录，里面所有文件都列出来（不按体积过滤）。底层走的和「全量扫描」是同一套遍历，区别只是这里把体积门槛关掉、深度不限。');
+        setText($('sw-barNote'), '指定一个目录，把里面所有文件都列出来');
+      }
+      if (next !== 'feature' && !$('sw-root').value) {
+        $('sw-root').value = $('sw-root').dataset.home || '';
       }
     }
 
     /* -------------------------------------------------------------- 扫描 */
 
     async function startScan() {
-      const payload = { mode, options: {} };
-      if (mode === 'full') {
+      const payload = { mode: mode === 'feature' ? 'feature' : 'full', options: {} };
+      if (mode !== 'feature') {
         const root = $('sw-root').value.trim();
         if (!root) return toast('先填一个要扫描的目录', 'err');
         payload.root = root;
-        payload.options.minSize = Number($('sw-minSize').value);
-        payload.options.maxDepth = Number($('sw-maxDepth').value);
-        payload.options.maxSeconds = Number($('sw-maxSeconds').value);
+        if (mode === 'folder') {
+          // 文件夹扫描 = 全量扫描把体积门槛关掉、深度不限
+          payload.options.minSize = 0;
+          payload.options.maxDepth = 0;
+          payload.options.maxSeconds = 900;
+        } else {
+          payload.options.minSize = Number($('sw-minSize').value);
+          payload.options.maxDepth = Number($('sw-maxDepth').value);
+          payload.options.maxSeconds = Number($('sw-maxSeconds').value);
+        }
       }
       $('sw-setup').hidden = true;
       $('sw-results').hidden = true;
       $('sw-actionbar').hidden = true;
+      $('sw-deepBox').hidden = true;
       clearNode($('sw-rows'));
       $('sw-scanning').hidden = false;
       setText($('sw-scanTitle'), mode === 'feature' ? '正在扫描缓存目录…' : '正在遍历目录…');
@@ -765,6 +789,101 @@ window.DiskMate = (() => {
         await api('/api/sweep/scan/cancel', {});
         $('sw-btnCancel').disabled = true;
         setTimeout(() => { $('sw-btnCancel').disabled = false; }, 1200);
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+    }
+
+    /* -------------------------------------------------------------- 深度复核 */
+
+    async function startDeep() {
+      if (!scan || !scan.scanId) return toast('先扫描一次再复核', 'err');
+      $('sw-deepBox').hidden = false;
+      $('sw-btnDeepCancel').hidden = false;
+      $('sw-deepFill').style.width = '0%';
+      setText($('sw-deepText'), '正在深度复核…');
+      try {
+        await api('/api/sweep/deep', { scanId: scan.scanId });
+      } catch (err) {
+        $('sw-deepBox').hidden = true;
+        return toast(err.message, 'err');
+      }
+      startDeepPolling();
+      pollDeep();
+    }
+
+    function startDeepPolling() {
+      if (deepTimer) return;
+      deepTimer = setInterval(pollDeep, 500);
+    }
+
+    function stopDeepPolling() {
+      if (!deepTimer) return;
+      clearInterval(deepTimer);
+      deepTimer = null;
+    }
+
+    async function pollDeep() {
+      let data;
+      try {
+        data = await api('/api/sweep/deep', null, 'GET');
+      } catch (err) {
+        return;
+      }
+      if (!data || typeof data !== 'object') return;
+      const total = Number(data.total || 0);
+      const index = Number(data.index || 0);
+      $('sw-deepFill').style.width = total
+        ? Math.min(100, (index / total) * 100).toFixed(1) + '%'
+        : '0%';
+      if (data.state === 'running') {
+        setText($('sw-deepText'), `正在深度复核 ${index.toLocaleString()} / ${total.toLocaleString()}`);
+        return;
+      }
+      stopDeepPolling();
+      $('sw-btnDeepCancel').hidden = true;
+      if (data.state === 'error') {
+        setText($('sw-deepText'), `深度复核出错：${data.error || '未知错误'}`);
+        return;
+      }
+      if (data.state === 'cancelled') {
+        setText($('sw-deepText'), '深度复核已取消');
+        return;
+      }
+      if (data.state !== 'done') {
+        setText($('sw-deepText'), '深度复核已结束（结果可能已随新扫描作废）');
+        return;
+      }
+      const counts = data.counts || {};
+      setText($('sw-deepText'),
+        `深度复核完成：可以放心删 ${Number(counts.safe || 0).toLocaleString()} 个 · ` +
+        `有风险 ${Number(counts.risky || 0).toLocaleString()} 个 · ` +
+        `不该删 ${Number(counts.keep || 0).toLocaleString()} 个 · 用时 ${data.elapsed || 0} 秒`);
+
+      // 结论已经写回扫描结果，重新拉一遍带档位的清单
+      await reloadScan();
+      // 默认只勾「可以放心删」：有风险的留给用户自己决定，不该删的勾不上
+      selected.clear();
+      const items = (scan && Array.isArray(scan.items)) ? scan.items : [];
+      items.forEach((it) => { if (it.tier === 'safe') selected.add(it.path); });
+      renderResults();
+      updateBar();
+      syncPickAll();
+    }
+
+    async function reloadScan() {
+      try {
+        scan = await api('/api/sweep/scan?limit=3000', null, 'GET');
+      } catch (err) {
+        /* 拉不到就还用旧快照 */
+      }
+    }
+
+    async function cancelDeep() {
+      try {
+        await api('/api/sweep/deep/cancel', {});
+        $('sw-btnDeepCancel').disabled = true;
+        setTimeout(() => { $('sw-btnDeepCancel').disabled = false; }, 1200);
       } catch (err) {
         toast(err.message, 'err');
       }
@@ -893,13 +1012,24 @@ window.DiskMate = (() => {
       const frag = document.createDocumentFragment();
 
       slice.forEach((item) => {
-        const row = el('div', 'trow' + (selected.has(item.path) ? ' is-picked' : ''));
+        const tier = item.tier || '';
+        const keep = tier === 'keep';
+        const row = el('div', 'trow' + (selected.has(item.path) ? ' is-picked' : '') + (keep ? ' is-keep' : ''));
         row.dataset.path = item.path;
 
         const box = document.createElement('input');
         box.type = 'checkbox';
         box.checked = selected.has(item.path);
+        if (keep) {
+          // 「不该删」的连勾都不给勾
+          box.disabled = true;
+          box.title = item.reason || '深度复核判定为不该删';
+        }
         box.addEventListener('change', () => {
+          if (keep) {
+            box.checked = false;
+            return;
+          }
           if (box.checked) selected.add(item.path);
           else selected.delete(item.path);
           row.classList.toggle('is-picked', box.checked);
@@ -910,7 +1040,11 @@ window.DiskMate = (() => {
         const pathCell = el('div', 'c-path');
         const parts = String(item.path || '').split('\\');
         const name = el('div', 'fname', parts.pop());
-        if (item.risky) {
+        if (tier) {
+          const tag = el('span', 'tag tag-' + tier, 档位标签[tier] || tier);
+          tag.title = item.reason || '';
+          name.appendChild(tag);
+        } else if (item.risky) {
           const tag = el('span', 'tag', '可能是资料');
           tag.title = '位于 AppData\\Roaming、文档、桌面等位置，删前请确认';
           name.appendChild(tag);
@@ -918,6 +1052,12 @@ window.DiskMate = (() => {
         const dir = el('div', 'fdir', parts.join('\\'));
         dir.title = item.path;
         pathCell.append(name, dir);
+        if (tier && item.reason) {
+          // 依据直接显示出来，鼠标悬停看全文
+          const why = el('div', 'fwhy', item.reason);
+          why.title = item.reason;
+          pathCell.appendChild(why);
+        }
 
         row.append(box, pathCell, el('div', 'c-size', fmtBytes(item.size || 0)), el('div', 'c-time', fmtTime(item.mtime)));
         frag.appendChild(row);
@@ -930,10 +1070,12 @@ window.DiskMate = (() => {
 
     function syncPickAll() {
       const list = filtered();
-      const chosen = list.filter((it) => selected.has(it.path)).length;
+      // 「不该删」的永远不参与全选
+      const 可选 = list.filter((it) => it.tier !== 'keep');
+      const chosen = 可选.filter((it) => selected.has(it.path)).length;
       const box = $('sw-pickAll');
-      box.checked = list.length > 0 && chosen === list.length;
-      box.indeterminate = chosen > 0 && chosen < list.length;
+      box.checked = 可选.length > 0 && chosen === 可选.length;
+      box.indeterminate = chosen > 0 && chosen < 可选.length;
     }
 
     function updateBar() {
@@ -1147,6 +1289,7 @@ window.DiskMate = (() => {
       if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
       stopScanPolling();
       stopCleanPolling();
+      stopDeepPolling();
     }
 
     /* 空间图「检查能否清理」用：把一个目录交给清扫的全量扫描。 */
@@ -1174,6 +1317,9 @@ window.DiskMate = (() => {
       });
       $('sw-btnCancel').addEventListener('click', cancelScan);
 
+      $('sw-btnDeep').addEventListener('click', startDeep);
+      $('sw-btnDeepCancel').addEventListener('click', cancelDeep);
+
       $('sw-sort').addEventListener('change', (e) => {
         sortBy = e.target.value;
         shown = 200;
@@ -1182,8 +1328,12 @@ window.DiskMate = (() => {
 
       $('sw-pickAll').addEventListener('change', (e) => {
         const list = filtered();
-        if (e.target.checked) list.forEach((it) => selected.add(it.path));
-        else list.forEach((it) => selected.delete(it.path));
+        const target = e.target.checked;
+        list.forEach((it) => {
+          if (it.tier === 'keep') return;   // 不该删的勾不上
+          if (target) selected.add(it.path);
+          else selected.delete(it.path);
+        });
         renderRows();
         updateBar();
       });

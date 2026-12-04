@@ -250,6 +250,7 @@ class ScanJob:
             self.items: list[dict] = []
             self.cleanable: dict[str, dict] = {}
             self.cleanable_bytes = 0
+            self.deep_done = False
             self.options: dict = {}
 
     # -- 对外快照 -----------------------------------------------------
@@ -288,6 +289,7 @@ class ScanJob:
                 "options": self.options,
                 "itemCount": total,
                 "cleanableBytes": self.cleanable_bytes,
+                "deepDone": self.deep_done,
             }
             if include_items:
                 payload["items"] = items
@@ -314,6 +316,23 @@ class ScanJob:
 
     def stop(self) -> None:
         self.cancel.set()
+
+    def apply_deep(self, results: dict[str, dict], scan_id: str = "") -> None:
+        """把深度复核的结论写回本次扫描的结果。
+
+        results 是 {路径: {tier, reason}}。items 与 cleanable 里放的是同一批字典对象，
+        所以这里改一处，两边都跟着变——清理接口读到的就是复核后的结论。
+        """
+        with self.lock:
+            if scan_id and scan_id != self.scan_id:
+                return
+            for item in self.items:
+                verdict = results.get(item["path"])
+                if not verdict:
+                    continue
+                item["tier"] = verdict["tier"]
+                item["reason"] = verdict["reason"]
+            self.deep_done = True
 
     # -- 扫描流程 -----------------------------------------------------
     def _run(self, mode: str, root: str, options: dict, cancel: threading.Event) -> None:
