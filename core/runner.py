@@ -85,6 +85,7 @@ class RunJob:
             self.finished = 0.0
             self.error = ""
             self.command = ""
+            self.cwd = ""
             self.truncated = False
             self.stop_requested = False
 
@@ -98,6 +99,7 @@ class RunJob:
                 "output": text,
                 "code": self.code,
                 "command": self.command,
+                "cwd": self.cwd,
                 "elapsed": round(((self.finished or time.time()) - self.started), 1) if self.started else 0,
                 "error": self.error,
                 "truncated": self.truncated,
@@ -130,6 +132,9 @@ class RunJob:
                 self.error = f"工作目录不存在：{cwd}"
                 self.finished = time.time()
             return
+
+        with self.lock:
+            self.cwd = str(cwd)
 
         argv = build_command(snippet, params)
         with self.lock:
@@ -209,7 +214,7 @@ class RunJob:
             elif self.stop_requested:
                 self.error = "已手动停止"
         try:
-            store.remember(snippet["id"], code, self.finished - self.started)
+            store.remember(snippet["id"], code, self.finished - self.started, self.cwd)
         except Exception:
             pass
 

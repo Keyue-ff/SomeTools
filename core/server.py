@@ -20,7 +20,15 @@ from . import runner, store
 from ._kit import BaseHandler, create_server as _create_server, pick_folder
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
-VERSION = "1.1"
+VERSION = "1.2"
+
+
+def _public(snippet: dict) -> dict:
+    """给前端看的那份：多带一个算好的绝对路径。
+
+    界面不用自己拼路径，「上次跑在哪个目录」也直接能显示。
+    """
+    return {**snippet, "cwdPath": str(store.resolve_cwd(snippet.get("cwd")))}
 
 
 class BoxApp:
@@ -32,6 +40,13 @@ class BoxApp:
         self.job = runner.RunJob()
         self.started = time.time()
         self.server = None
+        # 清单里新增的内置命令补进 snippets.json（用户改过的那份不动）
+        try:
+            added = store.sync_builtins()
+        except Exception:
+            added = 0
+        if added:
+            print(f"[INFO] 补进 {added} 条新的内置命令", flush=True)
 
     def status(self) -> dict:
         data = store.load()
@@ -45,7 +60,7 @@ class BoxApp:
             "uptime": int(time.time() - self.started),
             "port": self.port,
             "url": self.base + "/",
-            "count": len(data["snippets"]),
+            "count": len(store.cards(data)),
             "workspace": str(store.WORKSPACE),
             "running": self.job.snapshot()["running"],
         }
@@ -60,7 +75,10 @@ class Handler(BaseHandler):
             self._ok(self.app.status())
         elif path == "/api/snippets":
             data = store.load()
-            self._ok({"snippets": data["snippets"], "history": data["history"]})
+            self._ok({
+                "snippets": [_public(s) for s in store.cards(data)],
+                "history": data["history"],
+            })
         elif path == "/api/run":
             self._ok(self.app.job.snapshot())
         else:
@@ -83,7 +101,7 @@ class Handler(BaseHandler):
     def route_post(self, path: str, payload: dict) -> None:
         if path == "/api/snippets":
             snippet = store.upsert(payload)
-            self._ok({"snippet": snippet})
+            self._ok({"snippet": _public(snippet)})
         elif path == "/api/run/stop":
             self.app.job.stop()
             self._ok({"state": "stopping"})
@@ -95,7 +113,7 @@ class Handler(BaseHandler):
             self._ok({"message": "正在退出"})
             threading.Thread(target=self._shutdown, daemon=True).start()
         else:
-            match = re.fullmatch(r"/api/snippets/([^/]+)/(run|delete)", path)
+            match = re.fullmatch(r"/api/snippets/([^/]+)/(run|delete|cwd)", path)
             if not match:
                 self._fail("未找到该接口", 404)
                 return
@@ -106,7 +124,26 @@ class Handler(BaseHandler):
                     return
                 self._ok({"deleted": tid})
                 return
+            if action == "cwd":
+                self._do_set_cwd(tid, payload)
+                return
             self._do_run(tid, payload)
+
+    def _do_set_cwd(self, tid: str, payload: dict) -> None:
+        """卡片上直接改工作目录——不用进「编辑」弹窗。"""
+        cwd = str(payload.get("cwd") or "").strip()
+        if not cwd:
+            self._fail("工作目录不能为空")
+            return
+        try:
+            snippet = store.set_cwd(tid, cwd)
+        except KeyError:
+            self._fail("没有这条命令", 404)
+            return
+        except ValueError as exc:
+            self._fail(str(exc))
+            return
+        self._ok({"snippet": _public(snippet)})
 
     def _do_run(self, tid: str, payload: dict) -> None:
         snippet = store.get(tid)
