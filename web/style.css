@@ -364,6 +364,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .tile-violet { background: #7c4ddb; color: #ffffff; box-shadow: 0 5px 12px -8px #7c4ddb; }
 .tile-cyan { background: #0d84b8; color: #ffffff; box-shadow: 0 5px 12px -8px #0d84b8; }
 .tile-lime { background: #6f9a17; color: #ffffff; box-shadow: 0 5px 12px -8px #6f9a17; }
+.tile-sky { background: #2f80ed; color: #ffffff; box-shadow: 0 5px 12px -8px #2f80ed; }
+.tile-orange { background: #e0562a; color: #ffffff; box-shadow: 0 5px 12px -8px #e0562a; }
 
 .card-head { min-width: 0; flex: 1; }
 
@@ -1009,6 +1011,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   --tile-violet: #7c4ddb;
   --tile-cyan: #0d84b8;
   --tile-lime: #6f9a17;
+--tile-sky: #2f80ed;
+--tile-orange: #e0562a;
   --on-tile: #ffffff;
   --ease: cubic-bezier(.22, .61, .36, 1);
   --shadow-lg: 0 14px 38px -20px rgba(16, 24, 40, .38);
@@ -1071,6 +1075,8 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
     --tile-violet: #8c5fe6;
     --tile-cyan: #1595cc;
     --tile-lime: #7cab1c;
+--tile-sky: #4a94f0;
+--tile-orange: #f0793a;
     --on-tile: #ffffff;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
     --shadow-md: 0 2px 4px rgba(0, 0, 0, .3), 0 12px 28px -14px rgba(0, 0, 0, .6);
@@ -1134,6 +1140,8 @@ html[data-theme="dark"] {
   --tile-violet: #8c5fe6;
   --tile-cyan: #1595cc;
   --tile-lime: #7cab1c;
+--tile-sky: #4a94f0;
+--tile-orange: #f0793a;
   --on-tile: #ffffff;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
   --shadow-md: 0 2px 4px rgba(0, 0, 0, .3), 0 12px 28px -14px rgba(0, 0, 0, .6);
@@ -1150,6 +1158,8 @@ html[data-theme="dark"] {
 .tile-violet { background: var(--tile-violet); color: var(--on-tile); box-shadow: 0 5px 12px -8px var(--tile-violet); }
 .tile-cyan   { background: var(--tile-cyan);   color: var(--on-tile); box-shadow: 0 5px 12px -8px var(--tile-cyan); }
 .tile-lime   { background: var(--tile-lime);   color: var(--on-tile); box-shadow: 0 5px 12px -8px var(--tile-lime); }
+.tile-sky    { background: var(--tile-sky);    color: var(--on-tile); box-shadow: 0 5px 12px -8px var(--tile-sky); }
+.tile-orange { background: var(--tile-orange); color: var(--on-tile); box-shadow: 0 5px 12px -8px var(--tile-orange); }
 
 .card[data-state="stopped"] .card-title span.name { color: var(--text-muted-name); }
 

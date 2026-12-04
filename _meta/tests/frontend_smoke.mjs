@@ -227,6 +227,9 @@ const TARGETS = [
   ['SnippetBox', path.join(ROOT, 'tools', 'SnippetBox', 'web')],
   ['DiskMate', path.join(ROOT, 'tools', 'DiskMate', 'web')],
   ['ZombieSweep', path.join(ROOT, 'tools', 'ZombieSweep', 'web')],
+  ['StartupAudit', path.join(ROOT, 'tools', 'StartupAudit', 'web')],
+  ['FileUnlock', path.join(ROOT, 'tools', 'FileUnlock', 'web')],
+  ['PortLens', path.join(ROOT, 'tools', 'PortLens', 'web')],
   ['控制台', path.join(ROOT, 'web')],
 ];
 

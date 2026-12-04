@@ -28,7 +28,8 @@ ROOT = Path(__file__).resolve().parent.parent
 META = ROOT / "_meta"
 
 # 工具箱自研组件（外部项目不参与前端母本与测试）
-TOOLS = ["DevDoctor", "DiskMate", "SnippetBox", "ZombieSweep"]
+TOOLS = ["DevDoctor", "DiskMate", "FileUnlock", "PortLens", "SnippetBox",
+         "StartupAudit", "ZombieSweep"]
 
 
 class 汇总:

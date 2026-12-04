@@ -14,9 +14,16 @@
 | 环境体检 | `DevDoctor/` | `python doctor.py` | 8910 | 纯标准库 | `config.json`（项目目录） |
 | 命令面板 | `SnippetBox/` | `python snippetbox.py` | 8920 | 纯标准库 | `snippets.json`（命令卡片） |
 | 僵尸扫描 | `ZombieSweep/` | `python zombiesweep.py` | 8960 | 纯标准库（psutil 可选） | 无（结果在内存） |
+| 启动项审计 | `StartupAudit/` | `python startupaudit.py` | 8970 | 纯标准库 | `startup.json`（禁用账本）、`backup/`（挪走的启动项） |
+| 文件解锁 | `FileUnlock/` | `python fileunlock.py` | 8980 | 纯标准库 | 无（结果在内存） |
+| 端口地图 | `PortLens/` | `python portlens.py` | 8990 | 纯标准库（psutil 可选） | 无（结果在内存） |
 
 > 磁盘管家是四个工具合并成的：空间图（原 SpaceMap）、清扫（原 FileSweep）、
 > 重复文件（原 DupFinder）、下载归档（原 DownloadSorter）。一个端口、一个进程、界面里一页四个标签。
+
+> 僵尸扫描 / 启动项审计 / 文件解锁 / 端口地图是**系统类工具**，共用 `_meta/syskit.py`
+> 分发下来的 `core/_syskit.py`（进程枚举 / 详情 / 结束 / 端口 / 窗口）——
+> 「动手前核对创建时间」这种要命的逻辑只有一份。
 
 > 8765 是本地流量分析自己的默认端口，不在 89xx 工具段里——改它要连带改它的配置和防火墙规则，所以保持原样。
 

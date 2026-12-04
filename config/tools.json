@@ -204,7 +204,7 @@
     {
       "id": "zombie-sweep",
       "name": "僵尸扫描",
-      "summary": "找僵尸进程与卸载残留，确认后结束",
+      "summary": "找已退出未回收的僵尸进程与无主残留，确认后结束",
       "kind": "web",
       "dir": "tools/ZombieSweep",
       "command": [
@@ -240,6 +240,129 @@
       "enabled": true,
       "autoStart": false,
       "order": 5,
+      "origin": "builtin"
+    },
+    {
+      "id": "startup-audit",
+      "name": "启动项审计",
+      "summary": "注册表 · 启动夹 · 计划任务 · 服务，四类自启项一处看清，可禁用可恢复",
+      "kind": "web",
+      "dir": "tools/StartupAudit",
+      "command": [
+        "python",
+        "startupaudit.py",
+        "--no-browser",
+        "--port",
+        "8970"
+      ],
+      "open": "http://127.0.0.1:8970/",
+      "port": 8970,
+      "health": "http://127.0.0.1:8970/api/status",
+      "detect": {
+        "path": "",
+        "image": [
+          "python.exe",
+          "pythonw.exe"
+        ],
+        "cmdline": "startupaudit.py"
+      },
+      "stop": {
+        "mode": "quit",
+        "endpoint": "/api/quit",
+        "meta": "app-token",
+        "timeout": 10
+      },
+      "readyTimeout": 15,
+      "tags": [
+        "系统",
+        "启动"
+      ],
+      "color": "violet",
+      "enabled": true,
+      "autoStart": false,
+      "order": 6,
+      "origin": "builtin"
+    },
+    {
+      "id": "file-unlock",
+      "name": "文件解锁",
+      "summary": "给一个路径，看是哪些进程占着它，确认后结束",
+      "kind": "web",
+      "dir": "tools/FileUnlock",
+      "command": [
+        "python",
+        "fileunlock.py",
+        "--no-browser",
+        "--port",
+        "8980"
+      ],
+      "open": "http://127.0.0.1:8980/",
+      "port": 8980,
+      "health": "http://127.0.0.1:8980/api/status",
+      "detect": {
+        "path": "",
+        "image": [
+          "python.exe",
+          "pythonw.exe"
+        ],
+        "cmdline": "fileunlock.py"
+      },
+      "stop": {
+        "mode": "quit",
+        "endpoint": "/api/quit",
+        "meta": "app-token",
+        "timeout": 10
+      },
+      "readyTimeout": 12,
+      "tags": [
+        "文件",
+        "进程"
+      ],
+      "color": "sky",
+      "enabled": true,
+      "autoStart": false,
+      "order": 7,
+      "origin": "builtin"
+    },
+    {
+      "id": "port-lens",
+      "name": "端口地图",
+      "summary": "哪个端口被谁占着、对外还是本机，确认后结束占用进程",
+      "kind": "web",
+      "dir": "tools/PortLens",
+      "command": [
+        "python",
+        "portlens.py",
+        "--no-browser",
+        "--port",
+        "8990"
+      ],
+      "open": "http://127.0.0.1:8990/",
+      "port": 8990,
+      "health": "http://127.0.0.1:8990/api/status",
+      "detect": {
+        "path": "",
+        "image": [
+          "python.exe",
+          "pythonw.exe"
+        ],
+        "cmdline": "portlens.py"
+      },
+      "stop": {
+        "mode": "quit",
+        "endpoint": "/api/quit",
+        "meta": "app-token",
+        "timeout": 10
+      },
+      "readyTimeout": 12,
+      "tags": [
+        "网络",
+        "进程"
+      ],
+      "color": "orange",
+      "enabled": true,
+      "autoStart": false,
+      "order": 8,
       "origin": "builtin"
     }
   ]
