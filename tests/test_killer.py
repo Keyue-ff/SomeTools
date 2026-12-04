@@ -31,7 +31,7 @@ def 起一个睡着的进程(秒: int = 300):
 def 等它没了(pid: int, 超时: float = 5.0) -> bool:
     截止 = time.time() + 超时
     while time.time() < 截止:
-        if not killer._alive(pid):
+        if not killer.alive(pid):
             return True
         time.sleep(0.1)
     return False
@@ -51,7 +51,7 @@ def 睡着的进程():
 # ---------------------------------------------------------------- 基本
 def test_结束一个真进程(睡着的进程):
     pid = 睡着的进程.pid
-    开始 = killer._started_of(pid)
+    开始 = killer.started_of(pid)
     assert 开始 > 0, "读不到创建时间，后面的核对就没意义了"
 
     结果 = killer.end_one(pid, 开始)
@@ -61,24 +61,24 @@ def test_结束一个真进程(睡着的进程):
 
 def test_创建时间对不上就跳过_绝不误杀(睡着的进程):
     pid = 睡着的进程.pid
-    开始 = killer._started_of(pid)
+    开始 = killer.started_of(pid)
 
     # 装作这个 PID 已经被别的进程占用了
     结果 = killer.end_one(pid, 开始 + 500)
     assert 结果["ok"] is False
     assert "复用" in 结果["message"] or "跳过" in 结果["message"]
-    assert killer._alive(pid), "进程不该被动 —— 身份没核对上"
+    assert killer.alive(pid), "进程不该被动 —— 身份没核对上"
 
 
 def test_读不到创建时间就跳过(睡着的进程):
     结果 = killer.end_one(睡着的进程.pid, 0.0)
     assert 结果["ok"] is False
-    assert killer._alive(睡着的进程.pid)
+    assert killer.alive(睡着的进程.pid)
 
 
 def test_进程已经不在了(睡着的进程):
     pid = 睡着的进程.pid
-    开始 = killer._started_of(pid)
+    开始 = killer.started_of(pid)
     睡着的进程.kill()
     睡着的进程.wait(timeout=5)
 

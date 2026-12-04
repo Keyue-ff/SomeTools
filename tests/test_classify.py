@@ -50,12 +50,18 @@ def test_僵尸不看父进程也不看会话():
 
 
 def test_僵尸排在最前面():
-    行 = [
-        进程(300, ppid=1, name="大.exe"),
-        进程(200, ppid=1, status="terminated", name="z.exe"),
+    """排序发生在补完详情之后，所以单独测 sorted_for_display。"""
+    items = [
+        {"kind": "orphan", "pid": 300, "memory": 999_999},
+        {"kind": "zombie", "pid": 200, "memory": 0},
     ]
-    结果 = scanner.classify(行)
-    assert 结果[0]["pid"] == 200
+    assert [i["pid"] for i in scanner.sorted_for_display(items)] == [200, 300]
+
+
+def test_classify_不排序_它只负责挑出来():
+    """classify 那一趟还没有内存，那时按内存排等于按 pid 排。"""
+    行 = [进程(300, ppid=999), 进程(200, ppid=999)]
+    assert [i["pid"] for i in scanner.classify(行)] == [300, 200]
 
 
 # ---------------------------------------------------------------- 残留
@@ -118,12 +124,11 @@ def test_父进程pid被复用时不报_宁可漏不可错杀():
 
 # ---------------------------------------------------------------- 排序
 def test_残留按内存从大到小排():
-    行 = [
-        进程(100, ppid=999, name="小.exe", memory=1024),
-        进程(200, ppid=999, name="大.exe", memory=999_999),
+    items = [
+        {"kind": "orphan", "pid": 100, "memory": 1024},
+        {"kind": "orphan", "pid": 200, "memory": 999_999},
     ]
-    结果 = scanner.classify(行)
-    assert [r["pid"] for r in 结果] == [200, 100]
+    assert [i["pid"] for i in scanner.sorted_for_display(items)] == [200, 100]
 
 
 def test_分类计数对得上():

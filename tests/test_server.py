@@ -149,4 +149,4 @@ def test_结束一个真孤儿(客户端):
 
 def _还活着(pid: int) -> bool:
     from core import killer
-    return killer._alive(pid)
+    return killer.alive(pid)
