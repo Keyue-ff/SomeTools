@@ -26,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from browser import read_probe, run_chrome  # noqa: E402
+from browser import find_browser, read_probe, run_chrome  # noqa: E402
 from check_css_vars import parse_blocks, strip_comments  # noqa: E402
 
 MASTER = HERE.parent / "webkit.css"
@@ -107,6 +107,10 @@ def main() -> int:
     if not MASTER.is_file():
         print(f"[x] 找不到母本：{MASTER}")
         return 2
+
+    if not find_browser():
+        print("没装 Chrome / Edge，这项测不了（跳过）")
+        return 0
 
     text = MASTER.read_text(encoding="utf-8")
     expected, var_uses = source_rules(text)

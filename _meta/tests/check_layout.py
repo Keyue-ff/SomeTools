@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from browser import read_probe, run_chrome  # noqa: E402
+from browser import find_browser, read_probe, run_chrome  # noqa: E402
 
 HARNESS = HERE / "layout_harness.html"
 DEFAULT_WIDTHS = [1440, 1024, 768]
@@ -79,6 +79,10 @@ def check(data: dict, width: int) -> list[str]:
 
 
 def main() -> int:
+    if not find_browser():
+        print("没装 Chrome / Edge，这项测不了（跳过）")
+        return 0
+
     widths = [int(x) for x in sys.argv[1:]] or DEFAULT_WIDTHS
     rows = []
     problems = 0

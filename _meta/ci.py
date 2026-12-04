@@ -108,7 +108,8 @@ def 检查样式母本(结果: 汇总) -> None:
     检查 = META / "tests"
     for 脚本, 名字 in (("check_css_vars.py", "CSS 变量自洽"),
                        ("check_css_parse.py", "CSS 解析检查"),
-                       ("check_layout.py", "布局硬指标")):
+                       ("check_layout.py", "布局硬指标"),
+                       ("check_tool_layout.py", "各工具真实页面布局")):
         路径 = 检查 / 脚本
         if not 路径.is_file():
             结果.记(名字, True, "脚本不存在，跳过")
@@ -164,7 +165,8 @@ def main(argv: list[str] | None = None) -> int:
     if 有工具代码():
         检查样式母本(结果)
     else:
-        for 名字 in ("CSS 变量自洽", "CSS 解析检查", "布局硬指标"):
+        for 名字 in ("CSS 变量自洽", "CSS 解析检查", "布局硬指标",
+                     "各工具真实页面布局"):
             结果.记(名字, True, "tools/ 不在，跳过")
     print("\n[5/7] 前端冒烟")
     if 有工具代码():
