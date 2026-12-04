@@ -6,7 +6,10 @@ let pollTimer = null;
 let roots = [];
 let curGroup = 'all';
 let mirrorData = null;
-let mirrorTests = { pip: [], npm: [] };
+let mirrorTests = { pip: {}, npm: {} };
+let mirrorBusy = { pip: false, npm: false };
+let mirrorTTL = 1800;
+let cfgData = null;
 let venvPoll = null;
 
 const SEV = {
@@ -228,12 +231,14 @@ function openDrawer(which) {
   $('scrim').hidden = false;
   $('mirrorPanel').hidden = which !== 'mirror';
   $('venvPanel').hidden = which !== 'venv';
+  $('configPanel').hidden = which !== 'config';
 }
 
 function closeDrawer() {
   $('scrim').hidden = true;
   $('mirrorPanel').hidden = true;
   $('venvPanel').hidden = true;
+  $('configPanel').hidden = true;
   clearInterval(venvPoll);
   venvPoll = null;
 }
@@ -250,77 +255,160 @@ async function openMirrors() {
   }
 }
 
+function agoText(ts) {
+  const sec = Math.max(0, Math.floor((Date.now() / 1000) - (ts || 0)));
+  if (sec < 60) return `${sec} 秒前`;
+  if (sec < 3600) return `${Math.floor(sec / 60)} 分钟前`;
+  return `${Math.floor(sec / 3600)} 小时前`;
+}
+
+function isStale(rec) {
+  return (Date.now() / 1000) - (rec.checkedAt || 0) > mirrorTTL;
+}
+
+/* 一个候选源一行：名字、用途、测试按钮、使用按钮、测试结果 */
+function mirrorRow(kind, info, cand) {
+  const url = cand.url || '';
+  const key = url.replace(/\/$/, '');
+  const rec = (mirrorTests[kind] || {})[key];
+  const isCurrent = key === (info.effective || '').replace(/\/$/, '');
+
+  const row = el('div', 'src-row');
+  if (isCurrent) row.classList.add('is-current');
+
+  const main = el('div', 'src-main');
+  main.append(el('span', 'src-name', cand.name || url));
+  if (cand.official) main.append(el('span', 'tag tag-official', '官方'));
+  if (cand.use) main.append(el('span', 'src-use', cand.use));
+
+  const actions = el('div', 'src-actions');
+  const testBtn = el('button', 'btn-test', rec ? '重测' : '测试');
+  testBtn.disabled = !!mirrorBusy[kind];
+  testBtn.addEventListener('click', () => testOneMirror(kind, cand));
+  actions.append(testBtn);
+
+  /* 能不能用：测过 + 测通 + 没过期，三条都得满足 */
+  let why = '';
+  if (isCurrent) why = '已经是当前生效的源';
+  else if (!rec) why = '还没测过——先点「测试」';
+  else if (!rec.ok) why = `没测通：${rec.error || '原因不明'}`;
+  else if (isStale(rec)) why = `测试已过期（${agoText(rec.checkedAt)}测的），重新测一下`;
+
+  const useBtn = el('button', 'btn-use', '使用');
+  useBtn.disabled = !!why;
+  useBtn.title = why || '切换到这个源';
+  useBtn.addEventListener('click', () => applyMirror(kind, url, cand.name));
+  actions.append(useBtn);
+
+  main.append(actions);
+  row.append(main);
+
+  const meta = el('div', 'src-meta');
+  meta.append(el('span', 'src-url', url));
+  if (!rec) {
+    meta.append(el('span', 'lat', '未测'));
+    meta.append(el('span', 'src-result', '还没测过——先测再用'));
+  } else if (!rec.ok) {
+    meta.append(el('span', 'lat bad', '失败'));
+    meta.append(el('span', 'src-result bad', `失败：${rec.error || '原因不明'}`));
+  } else {
+    const cls = rec.ms < 400 ? 'good' : rec.ms < 1200 ? 'mid' : 'bad';
+    meta.append(el('span', 'lat ' + cls, `${rec.ms} ms`));
+    meta.append(el('span', 'src-result ok',
+      `通过 · ${agoText(rec.checkedAt)}测的${isStale(rec) ? '（已过期，要重测）' : ''}`));
+    if (rec.detail) meta.append(el('span', 'src-detail', rec.detail));
+  }
+  row.append(meta);
+  return row;
+}
+
 function renderMirrors() {
   if (!mirrorData) return;
   const body = $('mirrorBody');
   body.innerHTML = '';
 
+  body.append(el('p', 'soft',
+    '先测后用：只有测通过的源才允许切换。测试只发请求，不会改任何配置文件。'));
+
   ['pip', 'npm'].forEach((kind) => {
     const info = mirrorData[kind];
+    if (!info) return;
     const block = el('div', 'mirror-block');
 
     const head = el('div', 'mirror-head');
     head.append(el('div', 'mirror-title', `${kind} 当前生效：${info.label}`));
-    const now = el('div', 'mirror-now', info.effective);
-    head.append(now);
-    const src = el('div', 'mirror-now', `来自 ${info.source}`);
-    head.append(src);
+    head.append(el('div', 'mirror-now', info.effective));
+    head.append(el('div', 'mirror-now', `来自 ${info.source}`));
     if (info.conflicts && info.conflicts.length) {
-      const warn = el('div', 'mirror-now mirror-warn',
+      head.append(el('div', 'mirror-now mirror-warn',
         `另有 ${info.conflicts.length} 处配置被覆盖（值不同）：` +
-        info.conflicts.map((c) => c.layer).join('、'));
-      head.append(warn);
+        info.conflicts.map((c) => c.layer).join('、')));
     }
     block.append(head);
 
-    const tested = mirrorTests[kind] || [];
-    const rows = (tested.length ? tested : info.candidates);
-    rows.forEach((cand) => {
-      const row = el('div', 'src-row');
-      if (cand.url && cand.url.replace(/\/$/, '') === info.effective.replace(/\/$/, '')) row.classList.add('is-current');
+    (info.candidates || []).forEach((cand) => block.append(mirrorRow(kind, info, cand)));
 
-      row.append(el('span', 'src-name', cand.name));
-
-      const url = el('span', 'src-url', cand.url);
-      url.title = cand.url;
-      row.append(url);
-
-      if (typeof cand.ms === 'number' && cand.ms >= 0) {
-        const ok = cand.ok;
-        const cls = !ok ? 'bad' : cand.ms < 400 ? 'good' : cand.ms < 1200 ? 'mid' : 'bad';
-        row.append(el('span', 'lat ' + cls, ok ? `${cand.ms} ms` : '失败'));
-      } else {
-        row.append(el('span', 'lat', '未测'));
-      }
-
-      const apply = el('button', null, '使用');
-      apply.disabled = cand.url.replace(/\/$/, '') === info.effective.replace(/\/$/, '');
-      apply.addEventListener('click', () => applyMirror(kind, cand.url, cand.name));
-      row.append(apply);
-      block.append(row);
-    });
+    const foot = el('div', 'mirror-foot');
+    foot.append(el('span', 'mirror-now', `写入 ${info.configPath}（先备份 .bak 再改）`));
+    const restore = el('button', 'btn btn-sm', '恢复备份');
+    restore.addEventListener('click', () => restoreMirror(kind));
+    foot.append(restore);
+    block.append(foot);
 
     body.append(block);
   });
+}
 
-  body.append(el('p', 'soft',
-    `pip 写 ${mirrorData.pip.configPath}；npm 写 ${mirrorData.npm.configPath}。两处都会先备份 .bak 再改。`));
+function rememberTests(kind, results) {
+  (results || []).forEach((rec) => {
+    mirrorTests[kind] = mirrorTests[kind] || {};
+    mirrorTests[kind][(rec.url || '').replace(/\/$/, '')] = rec;
+  });
+}
+
+async function testOneMirror(kind, cand) {
+  mirrorBusy[kind] = true;
+  renderMirrors();
+  try {
+    const data = await api('/api/mirrors/test', { kind, ids: [cand.id] });
+    if (data.ttl) mirrorTTL = data.ttl;
+    rememberTests(data.kind || kind, data.results);
+    renderMirrors();
+    const rec = (mirrorTests[kind] || {})[(cand.url || '').replace(/\/$/, '')];
+    if (rec && rec.ok) toast(`${cand.name} 通过：${rec.ms} ms`, 'ok');
+    else toast(`${cand.name} 没测通：${rec ? rec.error : '原因不明'}`, 'err');
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
+    mirrorBusy[kind] = false;
+    renderMirrors();
+  }
 }
 
 async function testMirrors(kind) {
   const kinds = kind ? [kind] : ['pip', 'npm'];
   $('btnTestAll').disabled = true;
+  kinds.forEach((k) => { mirrorBusy[k] = true; });
+  renderMirrors();
   try {
-    for (const k of kinds) {
-      const data = await api('/api/mirrors/test', { kind: k });
-      mirrorTests[k] = data.results;
-    }
+    // pip 和 npm 一起测，谁也不等谁
+    const replies = await Promise.all(kinds.map((k) => api('/api/mirrors/test', { kind: k })));
+    let okCount = 0;
+    let all = 0;
+    replies.forEach((data) => {
+      if (data.ttl) mirrorTTL = data.ttl;
+      rememberTests(data.kind, data.results);
+      all += (data.results || []).length;
+      okCount += (data.results || []).filter((r) => r.ok).length;
+    });
     renderMirrors();
-    toast('测速完成', 'ok');
+    toast(`${okCount}/${all} 个源测通了`, okCount ? 'ok' : 'err');
   } catch (err) {
     toast(err.message, 'err');
   } finally {
+    kinds.forEach((k) => { mirrorBusy[k] = false; });
     $('btnTestAll').disabled = false;
+    renderMirrors();
   }
 }
 
@@ -331,6 +419,112 @@ async function applyMirror(kind, url, name) {
     mirrorData = data.current;
     renderMirrors();
     toast(`${kind} 已切到 ${name}`, 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+async function restoreMirror(kind) {
+  if (!confirm(`把 ${kind} 的配置恢复成备份（.bak）？`)) return;
+  try {
+    const data = await api('/api/mirrors/restore', { kind });
+    mirrorData = data.current;
+    renderMirrors();
+    toast(`${kind} 已恢复备份`, 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+/* ---------------------------------------------------------------- 配置 */
+
+async function openConfig() {
+  openDrawer('config');
+  $('configBody').innerHTML = '<p class="soft">正在读取配置…</p>';
+  try {
+    cfgData = await api('/api/config', null, 'GET');
+    renderConfig();
+  } catch (err) {
+    $('configBody').innerHTML = '';
+    $('configBody').append(el('p', 'soft', err.message));
+  }
+}
+
+function renderConfig() {
+  if (!cfgData) return;
+  const body = $('configBody');
+  body.innerHTML = '';
+
+  body.append(el('h3', 'sec-title', '模板'));
+  body.append(el('p', 'soft', '套用前先看清楚会检查什么。项目目录不会被模板改掉。'));
+
+  (cfgData.templates || []).forEach((tpl) => {
+    const prev = tpl.preview || {};
+    const card = el('div', 'tpl-card');
+
+    const head = el('div', 'tpl-head');
+    head.append(el('strong', null, tpl.name || tpl.id));
+    const btn = el('button', 'btn btn-sm', '套用');
+    btn.addEventListener('click', () => applyTemplate(tpl));
+    head.append(btn);
+    card.append(head);
+
+    card.append(el('div', 'tpl-desc', tpl.desc || prev.description || ''));
+    const will = (prev.included || []).length ? prev.included.join('、') : '全部';
+    card.append(el('div', 'tpl-preview', `会检查：${will}`));
+    if ((prev.excluded || []).length) {
+      card.append(el('div', 'tpl-preview muted', `不检查：${prev.excluded.join('、')}`));
+    }
+    card.append(el('div', 'tpl-preview muted',
+      prev.venvScan ? '会扫描虚拟环境' : '不扫描虚拟环境'));
+    body.append(card);
+  });
+
+  const active = cfgData.active || {};
+  const now = el('div', 'tpl-card');
+  now.append(el('strong', null, '当前这份配置'));
+  now.append(el('div', 'tpl-preview',
+    `会检查：${(active.included || []).join('、') || '全部'}`));
+  if ((active.excluded || []).length) {
+    now.append(el('div', 'tpl-preview muted', `不检查：${active.excluded.join('、')}`));
+  }
+  now.append(el('div', 'tpl-preview muted',
+    `项目目录：${(active.roots || []).join('、') || '（未设置）'}`));
+  body.append(now);
+
+  body.append(el('h3', 'sec-title', '配置项说明'));
+  (cfgData.schema || []).forEach((row) => {
+    const card = el('div', 'key-card');
+    const head = el('div', 'key-head');
+    head.append(el('code', null, row.key));
+    head.append(el('span', 'key-type', `${row.type} · 默认 ${row.default}`));
+    card.append(head);
+    card.append(el('div', 'key-desc', row.desc || ''));
+    const cur = (cfgData.config || {})[row.key];
+    card.append(el('div', 'key-now',
+      `当前值：${cur === undefined || (Array.isArray(cur) && !cur.length) ? '（空）' : JSON.stringify(cur)}`));
+    if (row.example) card.append(el('div', 'key-example', `例：${row.example}`));
+    body.append(card);
+  });
+
+  body.append(el('h3', 'sec-title', 'config.json'));
+  body.append(el('pre', 'evidence',
+    JSON.stringify(cfgData.config || {}, null, 2)));
+  body.append(el('p', 'soft', `文件位置：${cfgData.path || ''}`));
+}
+
+async function applyTemplate(tpl) {
+  const prev = tpl.preview || {};
+  const will = (prev.included || []).length ? prev.included.join('、') : '全部';
+  const roots = (prev.rootsKept || []).join('、') || '（未设置）';
+  if (!confirm(`套用「${tpl.name}」？\n\n会检查：${will}\n`
+    + `${prev.venvScan ? '会扫描虚拟环境' : '不扫描虚拟环境'}\n\n项目目录保持不变：${roots}`)) return;
+  try {
+    cfgData = await api('/api/config/template', { id: tpl.id });
+    renderConfig();
+    closeDrawer();
+    toast(`已套用「${tpl.name}」，正在重新体检`, 'ok');
+    runReport();
   } catch (err) {
     toast(err.message, 'err');
   }
@@ -443,11 +637,13 @@ function bind() {
   $('btnRefresh').addEventListener('click', runReport);
   $('btnAddRoot').addEventListener('click', addRoot);
 
+  $('btnConfig').addEventListener('click', openConfig);
   $('btnMirrors').addEventListener('click', openMirrors);
   $('btnVenv').addEventListener('click', openVenv);
   $('scrim').addEventListener('click', closeDrawer);
   $('mirrorClose').addEventListener('click', closeDrawer);
   $('venvClose').addEventListener('click', closeDrawer);
+  $('configClose').addEventListener('click', closeDrawer);
   $('btnTestAll').addEventListener('click', () => testMirrors(null));
 
   $('vRef').addEventListener('change', applyVenvRef);
@@ -493,9 +689,10 @@ async function boot() {
     toast(err.message, 'err');
   }
 
-  // 深链：#mirrors / #venv 直接打开对应面板
+  // 深链：#mirrors / #venv / #config 直接打开对应面板
   if (location.hash === '#mirrors') openMirrors();
   else if (location.hash === '#venv') openVenv();
+  else if (location.hash === '#config') openConfig();
 }
 
 boot();

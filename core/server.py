@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import platform
 import secrets
@@ -14,29 +13,11 @@ import threading
 import time
 from pathlib import Path
 
-from . import checks, envops, mirrors
+from . import checks, config, envops, mirrors
 from ._kit import BaseHandler, create_server as _create_server, pick_folder
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
-CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
-VERSION = "1.2"
-
-
-def load_config() -> dict:
-    try:
-        data = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            return data
-    except (OSError, json.JSONDecodeError):
-        pass
-    return {}
-
-
-def save_config(data: dict) -> None:
-    try:
-        CONFIG_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    except OSError:
-        pass
+VERSION = "1.3"
 
 
 class ReportJob:
@@ -48,7 +29,8 @@ class ReportJob:
         self.started = 0.0
         self.roots = []
 
-    def start(self, roots: list[str]) -> None:
+    def start(self, roots: list[str], groups: list[str] | None = None,
+              venv_depth: int | None = None, venv_budget: int | None = None) -> None:
         with self.lock:
             if self.state == "running":
                 raise RuntimeError("正在体检中")
@@ -56,11 +38,14 @@ class ReportJob:
             self.error = ""
             self.started = time.time()
             self.roots = roots
-            threading.Thread(target=self._run, args=(roots,), daemon=True).start()
+            threading.Thread(
+                target=self._run, args=(roots, groups, venv_depth, venv_budget), daemon=True
+            ).start()
 
-    def _run(self, roots: list[str]) -> None:
+    def _run(self, roots: list[str], groups, venv_depth, venv_budget) -> None:
         try:
-            report = checks.build_report(roots)
+            report = checks.build_report(roots, groups=groups,
+                                         venv_depth=venv_depth, venv_budget=venv_budget)
             with self.lock:
                 self.report = report
                 self.state = "done"
@@ -144,9 +129,13 @@ class DoctorApp:
         self.venv_job = VenvJob()
         self.started = time.time()
         self.server = None
-        config = load_config()
-        self.roots = [r for r in (config.get("roots") or []) if isinstance(r, str)]
-        if not self.roots:
+        cfg = config.load()
+        self.roots = [r for r in (cfg.get("roots") or []) if isinstance(r, str)]
+        self.groups = list(cfg.get("groups") or [])
+        self.venv_depth = cfg.get("venvScanDepth", 4)
+        self.venv_budget = cfg.get("venvScanBudgetSeconds", 20)
+        self.auto_roots = cfg.get("autoDetectRoots", True)
+        if not self.roots and self.auto_roots:
             self.roots = checks.default_roots()
 
     def status(self) -> dict:
@@ -162,6 +151,7 @@ class DoctorApp:
             "url": self.base + "/",
             "roots": self.roots,
             "state": self.job.snapshot()["state"],
+            "groups": self.groups,
         }
 
     def set_roots(self, roots: list[str]) -> dict:
@@ -170,11 +160,41 @@ class DoctorApp:
             path = str(raw).strip()
             if path and os.path.isdir(path) and path not in cleaned:
                 cleaned.append(path)
-        self.roots = cleaned or checks.default_roots()
-        cfg = load_config()
+        self.roots = cleaned or (checks.default_roots() if self.auto_roots else [])
+        cfg = config.load()
         cfg["roots"] = self.roots
-        save_config(cfg)
+        config.save(cfg)
         return {"roots": self.roots}
+
+    # -- 配置 ---------------------------------------------------------
+    def config_payload(self) -> dict:
+        """配置 + 说明 + 模板（含「会查什么」的预览）。"""
+        cfg = config.load()
+        known = checks.group_list()
+        templates = []
+        for tpl in config.TEMPLATES:
+            templates.append({**tpl, "preview": config.preview(tpl["id"], cfg, known)})
+        return {
+            "config": cfg,
+            "schema": config.SCHEMA,
+            "templates": templates,
+            "groups": [{"id": gid, "name": name} for gid, name in known],
+            "active": config.active_summary(cfg, known),
+            "path": str(config.CONFIG_PATH),
+        }
+
+    def apply_template(self, template_id: str) -> dict:
+        """套用模板：只改模板管的键，roots 原样留着。"""
+        cfg = config.load()
+        new_cfg = config.apply_template(template_id, cfg)
+        config.save(new_cfg)
+        self.groups = list(new_cfg.get("groups") or [])
+        self.venv_depth = new_cfg.get("venvScanDepth", 4)
+        self.venv_budget = new_cfg.get("venvScanBudgetSeconds", 20)
+        self.auto_roots = new_cfg.get("autoDetectRoots", True)
+        if not self.roots and self.auto_roots:
+            self.roots = checks.default_roots()
+        return self.config_payload()
 
 
 class Handler(BaseHandler):
@@ -188,6 +208,8 @@ class Handler(BaseHandler):
             self._ok(self.app.job.snapshot())
         elif path == "/api/mirrors":
             self._ok(mirrors.current())
+        elif path == "/api/config":
+            self._ok(self.app.config_payload())
         elif path == "/api/interpreters":
             self._ok(envops.interpreters())
         elif path == "/api/venvs":
@@ -204,19 +226,21 @@ class Handler(BaseHandler):
             if isinstance(roots, list):
                 self.app.set_roots(roots)
             try:
-                self.app.job.start(self.app.roots)
+                self.app.job.start(self.app.roots, self.app.groups,
+                                   self.app.venv_depth, self.app.venv_budget)
             except RuntimeError as exc:
                 self._fail(str(exc))
                 return
-            self._ok({"state": "running", "roots": self.app.roots})
+            self._ok({"state": "running", "roots": self.app.roots,
+                      "groups": self.app.groups})
         elif path == "/api/mirrors/test":
-            kind = str(payload.get("kind") or "pip")
-            if kind not in ("pip", "npm"):
-                self._fail("kind 只能是 pip 或 npm")
-                return
-            self._ok({"kind": kind, "results": mirrors.probe_all(kind)})
+            self._test_mirrors(payload)
         elif path == "/api/mirrors/apply":
             self._apply_mirror(payload)
+        elif path == "/api/mirrors/restore":
+            self._restore_mirror(payload)
+        elif path == "/api/config/template":
+            self._apply_template(payload)
         elif path == "/api/venv/create":
             try:
                 self.app.venv_job.start(
@@ -242,6 +266,23 @@ class Handler(BaseHandler):
         else:
             self._fail("未找到该接口", 404)
 
+    # -- 具体动作 -----------------------------------------------------
+    def _test_mirrors(self, payload: dict) -> None:
+        """测源：只发请求，不写任何配置文件。"""
+        kind = str(payload.get("kind") or "pip")
+        if kind not in ("pip", "npm"):
+            self._fail("kind 只能是 pip 或 npm")
+            return
+        only = payload.get("ids")
+        only = [str(i) for i in only if i] if isinstance(only, list) else None
+        if not only:
+            only = None
+        extra = payload.get("urls")
+        extra = [u for u in extra if isinstance(u, dict)] if isinstance(extra, list) else None
+        results = mirrors.probe_all(kind, only=only, extra=extra)
+        self._ok({"kind": kind, "results": results, "testedAt": time.time(),
+                  "timeout": mirrors.PROBE_TIMEOUT, "ttl": mirrors.TEST_TTL})
+
     def _apply_mirror(self, payload: dict) -> None:
         kind = str(payload.get("kind") or "pip")
         url = str(payload.get("url") or "").strip()
@@ -257,6 +298,22 @@ class Handler(BaseHandler):
             return
         result["current"] = mirrors.current()
         self._ok(result)
+
+    def _restore_mirror(self, payload: dict) -> None:
+        kind = str(payload.get("kind") or "pip")
+        if kind not in ("pip", "npm"):
+            self._fail("kind 只能是 pip 或 npm")
+            return
+        result = mirrors.restore_backup(kind)
+        result["current"] = mirrors.current()
+        self._ok(result)
+
+    def _apply_template(self, payload: dict) -> None:
+        template_id = str(payload.get("id") or "").strip()
+        if not template_id:
+            self._fail("缺少模板 id")
+            return
+        self._ok(self.app.apply_template(template_id))
 
     def _do_reveal(self, payload: dict) -> None:
         target = str(payload.get("path") or "")

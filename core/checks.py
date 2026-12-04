@@ -184,6 +184,8 @@ def check_python() -> list[dict]:
 # --------------------------------------------------------------------------
 def _venv_dirs(roots: list[str], max_depth: int = 4, budget_seconds: float = 20) -> list[Path]:
     found: list[Path] = []
+    if max_depth <= 0:
+        return found
     deadline = time.time() + budget_seconds
     seen = set()
     for root in roots:
@@ -232,9 +234,12 @@ def _shim_target(exe: Path) -> str | None:
     return m.group(0).decode("mbcs", "replace") if m else None
 
 
-def check_venvs(roots: list[str]) -> list[dict]:
+def check_venvs(roots: list[str], max_depth: int = 4, budget_seconds: float = 20) -> list[dict]:
     out: list[dict] = []
-    venvs = _venv_dirs(roots)
+    if max_depth <= 0:
+        return [item("info", "按配置没有扫描虚拟环境",
+                     "venvScanDepth = 0。需要的话在「配置」面板里调大。")]
+    venvs = _venv_dirs(roots, max_depth=max_depth, budget_seconds=budget_seconds)
     if not venvs:
         return [item("info", "没有找到虚拟环境",
                      "在默认目录里没扫到 .venv / venv。可以在上方添加项目目录再体检一次。")]
@@ -576,8 +581,34 @@ def check_mirrors() -> list[dict]:
             detail += f" 另外启用了额外源：{info['extra']}（会和主源一起查）。"
             evidence.append(f"extra-index-url = {info['extra']}")
 
+        # 这个生效源测过没有？测通了吗？——「先测后用」，报告里得说清楚
+        state = info.get("test") or {}
+        record = state.get("record") or {}
+        if not state.get("tested"):
+            detail += " 这个源还没测过——在「软件源」面板点「测试」确认它能不能用。"
+        elif not record.get("ok"):
+            detail += f" 上次测试没通过：{record.get('error') or '原因不明'}。"
+            evidence.append(f"测试失败：{record.get('error')}")
+            severity = "warn"
+        elif not state.get("fresh"):
+            detail += f" 上次测试通过，但已经过期了（{int(state.get('age', 0) // 60)} 分钟前测的），建议重测。"
+            evidence.append(f"测试通过（{record.get('ms')} ms），但已过期")
+        else:
+            when = _ago(state.get("age") or 0)
+            detail += f" 上次测试通过（{record.get('ms')} ms，{when}测的）。"
+            evidence.append(f"测试通过：{record.get('ms')} ms（{when}）")
+
         out.append(item(severity, f"{label} 源：{info['label']}", detail, evidence))
     return out
+
+
+def _ago(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    if seconds < 60:
+        return f"{seconds} 秒前"
+    if seconds < 3600:
+        return f"{seconds // 60} 分钟前"
+    return f"{seconds // 3600} 小时前"
 
 
 # --------------------------------------------------------------------------
@@ -597,6 +628,19 @@ GROUPS = [
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2, "ok": 3}
 
 
+def group_list() -> list[tuple[str, str]]:
+    """分组 id 与名字——配置模板要靠它来预览「会查什么」。"""
+    return [(gid, name) for gid, name, _fn in GROUPS]
+
+
+def select_groups(groups: list[str] | None) -> list[tuple[str, str, object]]:
+    """按配置挑要跑哪几组。空 = 全跑；写错的 id 直接丢掉。"""
+    if not groups:
+        return list(GROUPS)
+    wanted = {str(g) for g in groups}
+    return [entry for entry in GROUPS if entry[0] in wanted]
+
+
 def _safe(fn, roots=None):
     try:
         return fn() if roots is None else fn(roots)
@@ -604,36 +648,40 @@ def _safe(fn, roots=None):
         return [item("error", "这项检查本身出错了", str(exc))]
 
 
-def build_report(roots: list[str] | None = None) -> dict:
+def build_report(roots: list[str] | None = None, groups: list[str] | None = None,
+                 venv_depth: int | None = None, venv_budget: int | None = None) -> dict:
     roots = roots or default_roots()
     started = time.time()
+    depth = 4 if venv_depth is None else max(0, int(venv_depth))
+    budget = 20 if venv_budget is None else max(0, int(venv_budget))
 
     # 各组互不依赖，并行跑：串行要 3 秒多，并行能压到最长那组的时间
     jobs = []
-    for gid, name, fn in GROUPS:
+    for gid, name, fn in select_groups(groups):
         if gid == "venv":
-            jobs.append((gid, name, lambda: _safe(check_venvs, roots)))
+            jobs.append((gid, name, lambda: _safe(lambda: check_venvs(roots, depth, budget))))
         else:
             jobs.append((gid, name, lambda fn=fn: _safe(fn)))
 
     results: dict[str, list[dict]] = {}
-    with ThreadPoolExecutor(max_workers=min(8, len(jobs))) as pool:
-        futures = {pool.submit(fn): gid for gid, _name, fn in jobs}
-        for future, gid in futures.items():
-            results[gid] = future.result()
+    if jobs:
+        with ThreadPoolExecutor(max_workers=min(8, len(jobs))) as pool:
+            futures = {pool.submit(fn): gid for gid, _name, fn in jobs}
+            for future, gid in futures.items():
+                results[gid] = future.result()
 
-    groups = []
-    for gid, name, _fn in GROUPS:
+    groups_out = []
+    for gid, name, _fn in select_groups(groups):
         items = sorted(results.get(gid) or [], key=lambda it: SEVERITY_ORDER.get(it["severity"], 9))
-        groups.append({"id": gid, "name": name, "items": items})
+        groups_out.append({"id": gid, "name": name, "items": items})
 
     counts = {"error": 0, "warn": 0, "ok": 0, "info": 0}
-    for group in groups:
+    for group in groups_out:
         for it in group["items"]:
             counts[it["severity"]] = counts.get(it["severity"], 0) + 1
 
     return {
-        "groups": groups,
+        "groups": groups_out,
         "summary": counts,
         "roots": roots,
         "duration": round(time.time() - started, 1),

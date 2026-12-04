@@ -2,5 +2,9 @@
   "roots": [
     "../../..",
     "~"
-  ]
+  ],
+  "groups": [],
+  "venvScanDepth": 4,
+  "venvScanBudgetSeconds": 20,
+  "autoDetectRoots": true
 }

@@ -359,15 +359,25 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .src-row {
   display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 9px 13px;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 13px;
   border-bottom: 1px solid #f3f5f9;
   font-size: 12.5px;
 }
 .src-row:last-child { border-bottom: 0; }
-.src-name { width: 132px; flex: none; }
+.src-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.src-name { font-weight: 550; flex: none; }
+.src-use { font-size: 11.3px; color: var(--text-3); flex: 1; min-width: 0; }
+.src-actions { display: flex; gap: 6px; flex: none; margin-left: auto; }
+.src-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .src-url { flex: 1; min-width: 0; font-family: var(--mono); font-size: 10.8px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-result { font-size: 11px; color: var(--text-3); }
+.src-result.ok { color: var(--ok); }
+.src-result.bad { color: var(--error); }
+.src-detail { font-size: 10.8px; color: var(--text-3); flex-basis: 100%; }
+.tag { font-size: 10.5px; padding: 1px 6px; border-radius: 20px; background: var(--surface-2); color: var(--text-3); flex: none; }
+.tag-official { background: var(--accent-soft); color: var(--accent-deep); }
 .lat { font-size: 11px; padding: 1px 7px; border-radius: 20px; background: var(--surface-2); color: var(--text-3); flex: none; font-variant-numeric: tabular-nums; }
 .lat.good { background: var(--ok-soft); color: var(--ok); }
 .lat.mid { background: var(--warn-soft); color: var(--warn); }
@@ -383,6 +393,54 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .src-row button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .src-row button:disabled { opacity: .45; cursor: default; }
+.src-row button.btn-use:not(:disabled) { border-color: #eccfa8; color: var(--accent-deep); background: var(--accent-soft); }
 .src-row.is-current { background: #fffaf2; }
+
+.mirror-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 13px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--line);
+}
+.mirror-foot .mirror-now { flex: 1; margin-top: 0; }
+.mirror-foot button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  border-radius: 7px;
+  font-size: 11.5px;
+  padding: 4px 10px;
+  flex: none;
+}
+.mirror-foot button:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+/* ---------------- 配置 ---------------- */
+.sec-title { margin: 2px 0 0; font-size: 13px; font-weight: 650; }
+.tpl-card { border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; background: var(--surface); }
+.tpl-head { display: flex; align-items: center; gap: 10px; }
+.tpl-head strong { flex: 1; font-size: 13px; }
+.tpl-head button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+  border-radius: 7px;
+  font-size: 11.5px;
+  padding: 4px 11px;
+  flex: none;
+}
+.tpl-head button:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.tpl-desc { font-size: 11.8px; color: var(--text-2); line-height: 1.6; margin-top: 5px; }
+.tpl-preview { font-size: 11.3px; color: var(--text); margin-top: 4px; }
+.tpl-preview.muted { color: var(--text-3); }
+
+.key-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 13px; background: var(--surface); }
+.key-head { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+.key-head code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); padding: 2px 7px; border-radius: 6px; }
+.key-type { font-size: 11px; color: var(--text-3); }
+.key-desc { font-size: 11.8px; color: var(--text-2); line-height: 1.6; margin-top: 5px; }
+.key-now { font-size: 11.3px; color: var(--text); margin-top: 5px; font-family: var(--mono); word-break: break-all; }
+.key-example { font-size: 11px; color: var(--text-3); margin-top: 3px; font-family: var(--mono); word-break: break-all; }
 
 .venv-log { max-height: 260px; margin-top: 10px; white-space: pre-wrap; }

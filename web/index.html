@@ -27,6 +27,7 @@
   </div>
 
   <div class="actions">
+    <button class="btn" id="btnConfig">配置</button>
     <button class="btn" id="btnMirrors">软件源</button>
     <button class="btn" id="btnVenv">新建环境</button>
     <button class="btn btn-primary" id="btnRefresh">重新体检</button>
@@ -87,6 +88,20 @@
     </div>
   </header>
   <div class="drawer-body" id="mirrorBody">
+    <p class="soft">正在读取配置…</p>
+  </div>
+</aside>
+
+<!-- 配置 -->
+<aside class="drawer" id="configPanel" hidden>
+  <header class="drawer-head">
+    <div>
+      <strong>配置</strong>
+      <span class="drawer-sub">挑一套模板，或者照着说明自己改</span>
+    </div>
+    <button class="icon-btn" id="configClose">✕</button>
+  </header>
+  <div class="drawer-body" id="configBody">
     <p class="soft">正在读取配置…</p>
   </div>
 </aside>

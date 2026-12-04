@@ -101,3 +101,35 @@ def test_build_report_能出报告(tmp_path):
     报告 = checks.build_report([str(tmp_path)])
     assert isinstance(报告, dict)
     assert 报告
+
+
+# --------------------------------------------------------------------------
+# 按配置挑要查哪几组
+# --------------------------------------------------------------------------
+def test_分组能挑出要查的组():
+    全部 = checks.group_list()
+    assert len(全部) >= 8
+    挑 = checks.select_groups(["path", "git"])
+    assert [gid for gid, _name, _fn in 挑] == ["git", "path"], "分组顺序要跟着 GROUPS 走"
+
+
+def test_分组为空就是全查():
+    assert len(checks.select_groups([])) == len(checks.select_groups(None))
+    assert len(checks.select_groups([])) == len(checks.GROUPS)
+
+
+def test_写错的分组id直接丢掉():
+    assert checks.select_groups(["根本没这个组"]) == []
+
+
+def test_报告里只会出现选中的组(tmp_path):
+    报告 = checks.build_report([str(tmp_path)], groups=["path"])
+    assert [组["id"] for 组 in 报告["groups"]] == ["path"]
+    assert 报告["groups"][0]["items"]
+
+
+def test_不扫虚拟环境那套就查不到虚拟环境(tmp_path):
+    报告 = checks.build_report([str(tmp_path)], groups=["python", "venv"], venv_depth=0)
+    venv组 = [组 for 组 in 报告["groups"] if 组["id"] == "venv"][0]
+    标题 = " ".join(str(条.get("title", "")) for 条 in venv组["items"])
+    assert "没有扫描虚拟环境" in 标题, venv组
