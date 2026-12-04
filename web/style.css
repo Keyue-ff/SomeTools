@@ -32,7 +32,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: flex;
   align-items: center;
   gap: 20px;
-  height: 62px;
+  /* min-height 不是 height：母本在 860px 以下让顶栏换行，
+     固定高度会把换行后的第二行切掉。 */
+  min-height: 62px;
   padding: 0 22px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
@@ -93,7 +95,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .btn-lg { height: 42px; padding: 0 22px; font-size: 14.5px; }
 
 /* ---------------- 主体 ---------------- */
-.main { max-width: 1040px; margin: 0 auto; padding: 34px 26px 70px; }
+.main {
+  /* 母本 .main 是弹性列，这里显式写回块级——本工具的主体原本就是块级排版，
+     别让母本的默认值悄悄改了间距。 */
+  display: block;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 34px 26px 70px;
+}
 
 .hero { text-align: center; padding: 6vh 0 0; }
 .hero h1 { font-size: 23px; margin: 0 0 10px; letter-spacing: -.3px; font-weight: 650; }
