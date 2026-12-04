@@ -323,47 +323,6 @@
       "autoStart": false,
       "order": 7,
       "origin": "builtin"
-    },
-    {
-      "id": "port-lens",
-      "name": "端口地图",
-      "summary": "哪个端口被谁占着、对外还是本机，确认后结束占用进程",
-      "kind": "web",
-      "dir": "tools/PortLens",
-      "command": [
-        "python",
-        "portlens.py",
-        "--no-browser",
-        "--port",
-        "8990"
-      ],
-      "open": "http://127.0.0.1:8990/",
-      "port": 8990,
-      "health": "http://127.0.0.1:8990/api/status",
-      "detect": {
-        "path": "",
-        "image": [
-          "python.exe",
-          "pythonw.exe"
-        ],
-        "cmdline": "portlens.py"
-      },
-      "stop": {
-        "mode": "quit",
-        "endpoint": "/api/quit",
-        "meta": "app-token",
-        "timeout": 10
-      },
-      "readyTimeout": 12,
-      "tags": [
-        "网络",
-        "进程"
-      ],
-      "color": "orange",
-      "enabled": true,
-      "autoStart": false,
-      "order": 8,
-      "origin": "builtin"
     }
   ]
 }

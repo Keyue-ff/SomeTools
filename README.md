@@ -18,7 +18,6 @@
 | 僵尸扫描 | `tools\ZombieSweep` | `python zombiesweep.py --no-browser --port 8960` |
 | 启动项审计 | `tools\StartupAudit` | `python startupaudit.py --no-browser --port 8970` |
 | 文件解锁 | `tools\FileUnlock` | `python fileunlock.py --no-browser --port 8980` |
-| 端口地图 | `tools\PortLens` | `python portlens.py --no-browser --port 8990` |
 
 > 「磁盘管家」是四个工具合并成的：空间图（原 SpaceMap）、清扫（原 FileSweep）、
 > 重复文件（原 DupFinder）、下载归档（原 DownloadSorter）。一个端口、一个进程、一页四个标签。
@@ -186,8 +185,7 @@ SomeTools/
 │  ├─ SnippetBox/            命令面板（常用命令卡片化）
 │  ├─ ZombieSweep/           僵尸扫描（已退出未回收的进程 + 无主残留）
 │  ├─ StartupAudit/          启动项审计（注册表/启动夹/计划任务/服务）
-│  ├─ FileUnlock/            文件解锁（谁占着这个文件）
-│  └─ PortLens/              端口地图（哪个端口被谁占着）
+│  └─ FileUnlock/            文件解锁（谁占着这个文件）
 ├─ _meta/
 │  ├─ kit.py             各工具共用服务外壳的**母本**（后端）
 │  ├─ webkit.js          各工具共用的前端底座（取令牌、发请求、弹提示）
