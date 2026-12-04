@@ -13,8 +13,10 @@
   let scan = null;                 // 最近一次扫描结果
   let filter = 'all';
   let enabledOnly = false;
+  let query = '';                  // 搜索框里的原文
+  let 请求序号 = 0;                 // 只认最后一次请求的结果（打字很快时会有旧结果后到）
   const picked = new Set();        // 选中的启动项 id
-  let byId = new Map();            // id -> 条目
+  let byId = new Map();            // id -> 条目（全量，不受筛选影响）
 
   const node = (id) => document.getElementById(id);
 
@@ -25,7 +27,8 @@
     btn.textContent = '扫描中…';
     try {
       scan = await api('/api/scan', {});
-      render(false);          // 新扫描来了，旧的勾选作废（启动项可能已经变了）
+      renderStats();          // 统计先亮出来，别等筛选那一趟
+      await applyView(false); // 新扫描来了，旧的勾选作废（启动项可能已经变了）
       const counts = scan.counts || {};
       toast(`扫到 ${scan.total} 个启动项，已禁用 ${scan.disabled} 个`, 'ok');
       if (counts.registry === 0 && counts.folder === 0 && counts.task === 0 && counts.service === 0) {
@@ -39,17 +42,35 @@
     }
   }
 
-  // ---------------------------------------------------------------- 渲染
-  function visibleItems() {
-    const all = (scan && scan.items) || [];
-    return all.filter((item) => {
-      if (filter !== 'all' && item.source !== filter) return false;
-      if (enabledOnly && !item.enabled) return false;
-      return true;
-    });
+  // ---------------------------------------------------------------- 搜索
+  function searchPath() {
+    const parts = [];
+    if (query) parts.push('q=' + encodeURIComponent(query));
+    if (filter !== 'all') parts.push('source=' + encodeURIComponent(filter));
+    if (enabledOnly) parts.push('enabledOnly=1');
+    return '/api/search' + (parts.length ? '?' + parts.join('&') : '');
   }
 
-  function render(保留勾选) {
+  // 搜索 + 来源 + 只看已启用，三个条件叠在一起由服务端算好。
+  // 服务端只在**已扫到的结果里**过滤——搜索不会又扫一遍。
+  async function applyView(保留勾选) {
+    const seq = ++请求序号;
+    let out;
+    try {
+      out = await api(searchPath(), undefined, 'GET');
+    } catch (err) {
+      toast(err.message || '筛选失败', 'err');
+      return;
+    }
+    if (seq !== 请求序号) return;    // 已经有更新的请求了，这次的结果作废
+    renderItems(out || {}, 保留勾选);
+  }
+
+  // 输入即生效，但别每个字都打一次接口
+  const 搜索延时 = debounce(() => applyView(true), 120);
+
+  // ---------------------------------------------------------------- 渲染
+  function renderStats() {
     const counts = (scan && scan.counts) || {};
     setText(node('stRegistry'), scan ? (counts.registry ?? 0) : '—');
     setText(node('stFolder'), scan ? (counts.folder ?? 0) : '—');
@@ -57,6 +78,13 @@
     setText(node('stService'), scan ? (counts.service ?? 0) : '—');
     setText(node('stDisabled'), scan ? (scan.disabled ?? 0) : '—');
     setText(node('stDuration'), scan ? `${scan.duration} 秒` : '—');
+  }
+
+  function renderItems(out, 保留勾选) {
+    const items = out.items || [];
+    const shown = typeof out.shown === 'number' ? out.shown : items.length;
+
+    renderStats();
 
     byId = new Map(((scan && scan.items) || []).map((item) => [item.id, item]));
     if (!保留勾选) picked.clear();
@@ -65,23 +93,27 @@
 
     const rows = node('rows');
     rows.textContent = '';
-    const shown = visibleItems();
-    for (const item of shown) rows.appendChild(buildRow(item));
+    for (const item of items) rows.appendChild(buildRow(item));
 
-    node('tablewrap').hidden = shown.length === 0;
-    node('empty').hidden = shown.length !== 0;
-    if (shown.length === 0) {
-      setText(node('empty'), scan ? emptyText() : '还没扫描。');
+    node('tablewrap').hidden = shown === 0;
+    node('empty').hidden = shown !== 0;
+    if (shown === 0) {
+      setText(node('empty'), emptyText(out));
     }
 
+    const total = scan ? (scan.total ?? 0) : 0;
     setText(node('filterMeta'), scan
-      ? `共 ${scan.total} 条 · 显示 ${shown.length} 条 · 进程采集 ${scan.source} · ${scan.duration} 秒`
+      ? `共 ${total} 条 · 显示 ${shown} 条 · 进程采集 ${scan.source} · ${scan.duration} 秒`
       : '');
     syncHeaderCheck();
     updatePickInfo();
   }
 
-  function emptyText() {
+  function emptyText(out) {
+    if (!scan) return '还没扫描。';
+    if (out && out.message) return out.message;
+    // 服务端没给文案时的兜底
+    if (query.trim()) return `没有匹配「${query.trim()}」的启动项。`;
     if (enabledOnly && filter !== 'all') return `${SOURCE_LABEL[filter]}里没有已启用的。`;
     if (enabledOnly) return '没有已启用的启动项。';
     if (filter !== 'all') return `${SOURCE_LABEL[filter]}这一类一条都没采到。`;
@@ -300,7 +332,7 @@
 
     node('chkEnabledOnly').addEventListener('change', (ev) => {
       enabledOnly = ev.target.checked;
-      render(true);       // 换个筛选不该把已经勾好的弄丢
+      applyView(true);     // 换个筛选不该把已经勾好的弄丢
     });
 
     for (const chip of document.querySelectorAll('.chip[data-filter]')) {
@@ -309,9 +341,23 @@
         for (const other of document.querySelectorAll('.chip[data-filter]')) {
           other.classList.toggle('is-active', other === chip);
         }
-        render(true);
+        applyView(true);
       });
     }
+
+    // 搜索框：输入即生效（不用点按钮），Esc 清空
+    const input = node('searchInput');
+    input.addEventListener('input', (ev) => {
+      query = ev.target.value || '';
+      搜索延时();
+    });
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      query = '';
+      input.value = '';
+      applyView(true);     // Esc 立刻生效，不等那个延时
+    });
   }
 
   // 启动

@@ -13,6 +13,7 @@ import json
 import sys
 import winreg
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
@@ -120,6 +121,124 @@ def test_扫描结果能再取回来(客户端):
 
 def test_没这个接口(客户端):
     assert 客户端.get_any("/api/nope")["ok"] is False
+
+
+# ---------------------------------------------------------------- 搜索
+def _搜(客户端, q="", source=None, enabled_only=False) -> dict:
+    """打一次搜索接口（中文要转义，不然拼进 URL 会出事）。"""
+    参数 = []
+    if q:
+        参数.append("q=" + quote(q))
+    if source:
+        参数.append("source=" + quote(source))
+    if enabled_only:
+        参数.append("enabledOnly=1")
+    return 客户端.data("/api/search?" + "&".join(参数))
+
+
+def test_还没扫描时搜不到东西(客户端):
+    结果 = _搜(客户端, "docker")
+    assert 结果["scanned"] is False
+    assert 结果["shown"] == 0
+    assert 结果["items"] == []
+    assert "还没扫描" in 结果["message"]
+
+
+def test_按名称能搜到(客户端):
+    _写测试值()
+    try:
+        客户端.post_data("/api/scan", {})
+        结果 = _搜(客户端, 测试值名)
+        assert 结果["shown"] >= 1
+        assert any(item["name"] == 测试值名 for item in 结果["items"])
+        assert 结果["shown"] == len(结果["items"])
+        assert 结果["total"] >= 结果["shown"]
+    finally:
+        _删测试值()
+
+
+def test_搜名字不区分大小写(客户端):
+    _写测试值()
+    try:
+        客户端.post_data("/api/scan", {})
+        结果 = _搜(客户端, 测试值名.lower())
+        assert any(item["name"] == 测试值名 for item in 结果["items"])
+    finally:
+        _删测试值()
+
+
+def test_按命令和位置能搜到(客户端):
+    _写测试值()
+    try:
+        客户端.post_data("/api/scan", {})
+        按命令 = _搜(客户端, "cmd.exe")
+        assert any(item["name"] == 测试值名 for item in 按命令["items"])
+        按位置 = _搜(客户端, "CurrentVersion")
+        assert any(item["name"] == 测试值名 for item in 按位置["items"])
+    finally:
+        _删测试值()
+
+
+def test_搜不到就是零条_而且文案里带搜索词(客户端):
+    客户端.post_data("/api/scan", {})
+    词 = "绝对不存在的启动项zzz"
+    结果 = _搜(客户端, 词)
+    assert 结果["shown"] == 0
+    assert 结果["items"] == []
+    assert 词 in 结果["message"], 结果["message"]
+
+
+def test_搜索不重新扫(客户端):
+    """搜索只过滤已扫到的结果，不该顺手再扫一遍。"""
+    客户端.post_data("/api/scan", {})
+    扫完 = 客户端.data("/api/status")["scanId"]
+    _搜(客户端, "docker")
+    _搜(客户端, "cmd")
+    assert 客户端.data("/api/status")["scanId"] == 扫完
+
+
+def test_搜索和来源筛选叠在一起(客户端):
+    _写测试值()
+    try:
+        客户端.post_data("/api/scan", {})
+        结果 = _搜(客户端, 测试值名, source="registry")
+        assert 结果["shown"] >= 1
+        assert all(item["source"] == "registry" for item in 结果["items"])
+
+        别的 = _搜(客户端, 测试值名, source="task")
+        assert 别的["shown"] == 0
+        assert "计划任务" in 别的["message"]
+    finally:
+        _删测试值()
+
+
+def test_搜索和只看已启用叠在一起(客户端):
+    客户端.post_data("/api/scan", {})
+    全部 = _搜(客户端, "")
+    只启用 = _搜(客户端, "", enabled_only=True)
+    assert 只启用["shown"] <= 全部["shown"]
+    assert all(item["enabled"] for item in 只启用["items"])
+    assert 只启用["shown"] == len(只启用["items"])
+
+
+def test_搜索词里的正则元字符按普通文本(客户端):
+    """`.*` 是普通字符，不能把服务打挂，也不能当成「匹配一切」。"""
+    客户端.post_data("/api/scan", {})
+    结果 = _搜(客户端, ".*")
+    assert 结果["shown"] == 0
+    assert 结果["items"] == []
+
+
+def test_搜索词里有空格按与处理(客户端):
+    _写测试值()
+    try:
+        客户端.post_data("/api/scan", {})
+        两段 = _搜(客户端, "StartupAuditSelfTest cmd")
+        assert any(item["name"] == 测试值名 for item in 两段["items"])
+        缺一个 = _搜(客户端, "StartupAuditSelfTest 绝对不会有的词")
+        assert 缺一个["shown"] == 0
+    finally:
+        _删测试值()
 
 
 # ---------------------------------------------------------------- 守卫

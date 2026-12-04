@@ -1,4 +1,4 @@
-"""本地 HTTP 服务：扫描 / 禁用 / 恢复 API + 单页界面。
+"""本地 HTTP 服务：扫描 / 搜索 / 禁用 / 恢复 API + 单页界面。
 
 一条硬规矩：**只允许动本次扫描结果里出现过的启动项，而且必须能还原**。
 
@@ -6,6 +6,9 @@
 原来的启动项可能已经被程序自己写回去了，或者值已经变了。
 所以 scanId 对不上就整批拒绝；scanId 对上了，每一条都在服务器自己记着的
 扫描结果里核对，对不上的**跳过那一个**，其余照做。
+
+搜索接口（/api/search）只在**已扫到的结果里**过滤，不重新扫——
+搜索是「看已经扫到的东西」，不是「再扫一遍」。
 
 「原值是什么」记不清的条目在扫描时就被标成 canDisable=false，界面上不给勾选，
 接口这边再挡一道——两道都不让它过。
@@ -25,12 +28,19 @@ import uuid
 from pathlib import Path
 
 from ._kit import BaseHandler, create_server as _create_server
-from . import audit
+from . import audit, search
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 VERSION = "1.0"
 
 MAX_TARGETS = 200
+
+
+def _first(value) -> str:
+    """query 里的参数值：可能是 list（parse_qs 的形状），也可能就是字符串。"""
+    if isinstance(value, (list, tuple)):
+        return str(value[0]) if value else ""
+    return str(value or "")
 
 
 class AuditApp:
@@ -84,6 +94,40 @@ class AuditApp:
                     return item
         return None
 
+    def search(self, query: dict) -> dict:
+        """在**已扫到的结果里**过滤——搜索不重新扫。
+
+        扫一次要好几秒，每敲一个字就重扫一次既慢，又可能扫出和上一次
+        不一样的结果。所以这里只拿最近一次扫描的结果来筛。
+
+        来源筛选和「只看已启用」也一并在这儿算：三个条件叠在一起，
+        界面上的条数跟这里返回的 shown 一致。
+        """
+        with self.lock:
+            result = dict(self.result or {})
+
+        items = result.get("items") or []
+        total = result.get("total") or len(items)
+        scanned = bool(result)
+
+        text = _first(query.get("q"))
+        source = _first(query.get("source")) or search.ALL
+        enabled_only = _first(query.get("enabledOnly")).casefold() in ("1", "true", "yes", "on")
+
+        matched = search.filter_items(items, text, source, enabled_only)
+        return {
+            "query": text,
+            "keywords": search.keywords(text),
+            "source": source,
+            "enabledOnly": enabled_only,
+            "scanned": scanned,
+            "total": total,
+            "shown": len(matched),
+            "items": matched,
+            "message": search.empty_message(text, source, enabled_only, total, scanned),
+            "hint": search.HINT,
+        }
+
 
 class Handler(BaseHandler):
     server_version = "StartupAudit/" + VERSION
@@ -101,6 +145,9 @@ class Handler(BaseHandler):
             if result:
                 result["scanId"] = scan_id
             self._ok(result)
+        elif path == "/api/search":
+            # 搜索只过滤已扫到的结果，不会重新扫
+            self._ok(self.app.search(query))
         else:
             self._fail("未找到该接口", 404)
 
