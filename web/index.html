@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="app-token" content="{{APP_TOKEN}}">
+<meta name="app-name" content="FileUnlock">
+<meta name="app-base" content="{{APP_BASE}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FileUnlock · 文件解锁</title>
+<link rel="stylesheet" href="/static/webkit.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <div class="logo">FU</div>
+    <div class="brand-text">
+      <strong>FileUnlock</strong>
+      <em>文件解锁</em>
+    </div>
+  </div>
+
+  <div class="bar-right">
+    <span class="scan-chip" id="queryChip" hidden><i></i><span id="queryChipText"></span></span>
+  </div>
+</header>
+
+<main class="main" id="main">
+  <!-- 路径 -->
+  <section class="pathbar">
+    <div class="field">
+      <span>文件或目录路径</span>
+      <div class="input-row">
+        <input type="text" id="pathInput" spellcheck="false" autocomplete="off"
+               placeholder="例如 D:\data\report.xlsx 或 D:\data">
+        <button class="btn" id="btnPick">选择…</button>
+        <button class="btn btn-primary" id="btnQuery">查询</button>
+      </div>
+    </div>
+    <p class="hint" id="hint">文件直接粘路径；「选择…」只能选目录。</p>
+  </section>
+
+  <!-- 统计 -->
+  <section class="stats" id="stats">
+    <div class="stat"><span class="stat-label">占用进程</span><b id="stHolders">—</b></div>
+    <div class="stat"><span class="stat-label">可结束</span><b id="stCanEnd">—</b></div>
+    <div class="stat"><span class="stat-label">查的文件</span><b id="stFiles">—</b></div>
+    <div class="stat"><span class="stat-label">查询用时</span><b id="stDuration">—</b></div>
+  </section>
+
+  <!-- 结果里的提醒（截断 / 读不到的文件） -->
+  <section class="notes" id="notes" hidden></section>
+
+  <!-- 列表 -->
+  <div class="tablewrap" id="tablewrap" hidden>
+    <table class="ptable">
+      <thead>
+        <tr>
+          <th class="col-check"><input type="checkbox" id="chkAll" title="全选"></th>
+          <th>进程</th>
+          <th class="col-num">PID</th>
+          <th class="col-service">服务名</th>
+          <th class="col-time">启动时间</th>
+          <th class="col-num">内存</th>
+          <th class="col-type">类型</th>
+          <th class="col-flag">可重启</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <p class="empty" id="empty">还没查。给一个文件或目录路径，点「查询」。</p>
+
+  <!-- 操作栏 -->
+  <footer class="actionbar" id="actionbar" hidden>
+    <span class="pick-info" id="pickInfo">已选 0 个</span>
+    <span class="grow"></span>
+    <label class="check inline"><input type="checkbox" id="chkGraceful" checked> 先让它自己退出</label>
+    <button class="btn" id="btnCancel">取消选择</button>
+    <button class="btn btn-danger" id="btnEnd">结束所选</button>
+  </footer>
+</main>
+
+<div class="toasts" id="toasts"></div>
+<script src="/static/webkit.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
