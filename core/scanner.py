@@ -71,6 +71,111 @@ def _is_zombie(status: str) -> bool:
     return status in ("zombie", "terminated")
 
 
+# ---------------------------------------------------------------- 保留期限
+# 0 = 全部保留，不筛。其余是「最近多久内退出的才算数」。
+RETENTION_OPTIONS: list[tuple[int, str]] = [
+    (0, "全部"),
+    (3600, "1 小时"),
+    (7200, "2 小时"),
+    (21600, "6 小时"),
+    (86400, "1 天"),
+    (172800, "2 天"),
+    (604800, "7 天"),
+    (2592000, "30 天"),
+]
+
+# 默认 2 天。用户明确说过「之前的情况一直保留着」是问题，
+# 2 天是既能看清最近发生了什么、又不会把两周前的僵尸翻出来的折中。
+DEFAULT_RETENTION = 172800
+
+
+def normalize_retention(value) -> int:
+    """把外面传来的期限值收拾成一个可用的秒数。
+
+    拿不准就回默认值，不猜也不报错——期限筛错了顶多多显示几条，
+    但整个接口挂掉就没得玩了。
+    """
+    if value is None or value == "":
+        return DEFAULT_RETENTION
+    try:
+        seconds = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_RETENTION
+    return max(0, seconds)
+
+
+def retention_label(seconds: int) -> str:
+    """期限值配一句人话。界面上显示的就是这个。"""
+    seconds = int(seconds or 0)
+    for value, label in RETENTION_OPTIONS:
+        if value == seconds:
+            return label
+    if seconds <= 0:
+        return "全部"
+    if seconds % 86400 == 0:
+        return f"{seconds // 86400} 天"
+    if seconds % 3600 == 0:
+        return f"{seconds // 3600} 小时"
+    return f"{seconds} 秒"
+
+
+def apply_retention(items: list[dict], retention: int,
+                    now: float | None = None) -> tuple[list[dict], dict]:
+    """按保留期限筛掉「退出太久」的僵尸。
+
+    规则是用户定的，分两种情况对待：
+
+      还在跑的（无主残留）      **一直保留**，期限管不到它们
+      已退出、退出时间读不出来   **一直保留**——读不准的东西不藏
+      已退出、退出时间读得出来   只保留最近 `retention` 秒内退出的
+
+    最后一条是重点：**退出了不等于消失**。之前每一轮扫到的僵尸都被一直留着，
+    越攒越多，看不出「哪些是刚出的」。
+
+    `retention` 为 0 表示全部保留（不筛）。
+
+    返回 (保留的列表, 统计)。统计里带着藏掉多少条，界面上要写出来——
+    静悄悄地少显示几条是这工具最招人烦的地方。
+    """
+    if now is None:
+        now = time.time()
+    retention = max(0, int(retention or 0))
+
+    kept: list[dict] = []
+    hidden = 0
+    kept_zombie = 0
+    kept_orphan = 0
+
+    for item in items:
+        kind = item.get("kind")
+        if kind != "zombie":
+            # 还在跑的：期限跟它没关系，一直留着
+            kept.append(item)
+            if kind == "orphan":
+                kept_orphan += 1
+            continue
+
+        exited = float(item.get("exited") or 0.0)
+        if not exited:
+            # 退出时间读不出来：不知道它多久了，留下，但不算进「保留的僵尸」
+            kept.append(item)
+            continue
+
+        if retention > 0 and (now - exited) > retention:
+            hidden += 1
+            continue
+
+        kept.append(item)
+        kept_zombie += 1
+
+    stats = {
+        "hidden": hidden,
+        "keptZombie": kept_zombie,
+        "keptOrphan": kept_orphan,
+    }
+    return kept, stats
+
+
 def classify(rows: list[dict]) -> list[dict]:
     """判定哪些是僵尸 / 残留。
 
@@ -229,3 +334,41 @@ def scan() -> dict:
         "counts": counts,
         "processes": suspects,
     }
+
+
+def view(full: dict, retention: int, now: float | None = None) -> dict:
+    """把一次完整扫描的结果按保留期限变成「界面该看到的那份」。
+
+    **完整结果和视图是分开的**：完整结果留在服务器上，
+    用户改期限的时候只重新过一遍筛，不用重扫整个系统——
+    扫描要遍历 PID 空间，为了改个下拉框重来一遍不值当。
+
+    视图里同时带上「找到多少」和「显示多少」，
+    界面上要把两个数都写出来，不能让人以为系统里就这么多。
+    """
+    retention = normalize_retention(retention)
+    items = (full or {}).get("processes") or []
+    kept, stats = apply_retention(items, retention, now)
+
+    counts = {"zombie": 0, "orphan": 0}
+    for item in kept:
+        kind = item.get("kind")
+        counts[kind] = counts.get(kind, 0) + 1
+
+    found = dict((full or {}).get("counts") or {})
+    found_total = int(found.get("zombie") or 0) + int(found.get("orphan") or 0)
+
+    out = dict(full or {})
+    out["counts"] = counts
+    out["processes"] = kept
+    out["found"] = {
+        "zombie": int(found.get("zombie") or 0),
+        "orphan": int(found.get("orphan") or 0),
+        "total": found_total,
+    }
+    out["shown"] = len(kept)
+    out["hidden"] = stats["hidden"]
+    out["retention"] = retention
+    out["retentionLabel"] = retention_label(retention)
+    out["retentionOptions"] = [{"value": v, "label": lb} for v, lb in RETENTION_OPTIONS]
+    return out

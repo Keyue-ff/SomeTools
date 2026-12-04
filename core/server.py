@@ -31,7 +31,8 @@ MAX_END_TARGETS = 200
 
 
 class SweepApp:
-    def __init__(self, port: int = 8960, host: str = "127.0.0.1"):
+    def __init__(self, port: int = 8960, host: str = "127.0.0.1",
+                 retention: int | None = None):
         self.port = port
         self.host = host
         self.base = f"http://{host}:{port}"
@@ -39,7 +40,13 @@ class SweepApp:
         self.started = time.time()
         self.server = None
         self.lock = threading.RLock()
-        # 最近一次扫描的结果。结束操作只认这里面的进程。
+        # 最近一次扫描的**完整**结果。结束操作只认这里面的进程。
+        self.full: dict = {}
+        # 当前按多长的保留期限在显示
+        self.retention: int = (scanner.normalize_retention(retention)
+                               if retention is not None
+                               else scanner.DEFAULT_RETENTION)
+        # 界面上该看到的那份（已经按期限筛过）
         self.result: dict = {}
         self.scan_id = ""
 
@@ -48,6 +55,7 @@ class SweepApp:
             counts = dict((self.result or {}).get("counts") or {})
             total = (self.result or {}).get("total") or 0
             scanned_at = (self.result or {}).get("scannedAt") or 0
+            retention = self.retention
         return {
             "name": "ZombieSweep 僵尸扫描",
             "version": VERSION,
@@ -62,21 +70,47 @@ class SweepApp:
             "scannedAt": scanned_at,
             "total": total,
             "counts": counts,
+            "retention": retention,
+            "retentionLabel": scanner.retention_label(retention),
             "system": scanner.system_info(),
         }
 
-    def do_scan(self) -> dict:
-        result = scanner.scan()
+    def do_scan(self, retention=None) -> dict:
+        """扫一遍，并按保留期限生成界面上看到的那份。
+
+        `retention` 为 None 表示沿用当前设定。
+        """
+        full = scanner.scan()
+        if retention is not None:
+            self.retention = scanner.normalize_retention(retention)
         with self.lock:
             self.scan_id = uuid.uuid4().hex
-            self.result = result
+            self.full = full
+            self.result = scanner.view(full, self.retention)
+            result = dict(self.result)
+        result["scanId"] = self.scan_id
+        return result
+
+    def set_retention(self, retention) -> dict:
+        """只改保留期限，**不重扫**。
+
+        完整结果还在手上，改个期限只要重新过一遍筛——
+        重扫要遍历 PID 空间，为了换个下拉框重来一遍不值当。
+        """
+        with self.lock:
+            self.retention = scanner.normalize_retention(retention)
+            # 还没扫过也照样给一份结构完整的空视图——
+            # 前端拿到什么形状的字段，不该取决于有没有扫过。
+            self.result = scanner.view(self.full or {"counts": {}, "processes": []},
+                                       self.retention)
+            result = dict(self.result)
         result["scanId"] = self.scan_id
         return result
 
     def lookup(self, pid: int) -> dict | None:
         """本次扫描里有没有这个 pid。"""
         with self.lock:
-            for item in (self.result or {}).get("processes") or []:
+            for item in (self.full or {}).get("processes") or []:
                 if int(item.get("pid") or 0) == int(pid):
                     return item
         return None
@@ -105,9 +139,12 @@ class Handler(BaseHandler):
     def route_post(self, path: str, payload: dict) -> None:
         if path == "/api/scan":
             try:
-                self._ok(self.app.do_scan())
+                self._ok(self.app.do_scan(payload.get("retention")))
             except Exception as exc:
                 self._fail(f"扫描失败：{exc}")
+        elif path == "/api/filter":
+            # 只改保留期限，不重扫
+            self._ok(self.app.set_retention(payload.get("retention")))
         elif path == "/api/end":
             self._do_end(payload)
         elif path == "/api/reveal":

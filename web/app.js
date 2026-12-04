@@ -8,12 +8,30 @@
 (async function boot() {
   const KIND_LABEL = { zombie: '僵尸', orphan: '无主残留' };
   const KIND_ORDER = { zombie: 0, orphan: 1 };
+  const RETENTION_KEY = 'zombiesweep.retention';
 
   let scan = null;                 // 最近一次扫描结果
   let filter = 'all';
+  let retention = 读期限();        // null = 用服务端默认
   const picked = new Set();        // 选中的进程号
 
   const node = (id) => document.getElementById(id);
+
+  // 期限记在本地：用户选了就别每次回来都重选
+  function 读期限() {
+    try {
+      const raw = localStorage.getItem(RETENTION_KEY);
+      if (raw === null) return null;
+      const n = Number(raw);
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    } catch (err) {
+      return null;                  // 存不了就用服务端默认，不影响用
+    }
+  }
+
+  function 记期限(值) {
+    try { localStorage.setItem(RETENTION_KEY, String(值)); } catch (err) { /* 存不下就算了 */ }
+  }
 
   // ---------------------------------------------------------------- 扫描
   async function doScan() {
@@ -21,11 +39,14 @@
     btn.disabled = true;
     btn.textContent = '扫描中…';
     try {
-      scan = await api('/api/scan', {});
+      scan = await api('/api/scan', { retention: retention });
+      retention = scan.retention;          // 服务端给的生效值
       render(false);          // 新扫描来了，旧的勾选作废（进程可能已经变了）
       const counts = scan.counts || {};
       const total = (counts.zombie || 0) + (counts.orphan || 0);
-      toast(total ? `扫到 ${total} 个可疑进程` : '没发现可疑进程', total ? 'ok' : '');
+      const 藏 = scan.hidden || 0;
+      const 藏话 = 藏 ? `（按「${scan.retentionLabel}」期限藏起 ${藏} 个更早退出的）` : '';
+      toast(total ? `扫到 ${total} 个可疑进程${藏话}` : '没发现可疑进程', total ? 'ok' : '');
     } catch (err) {
       toast(err.message || '扫描失败', 'err');
     } finally {
@@ -44,6 +65,8 @@
 
     if (!保留勾选) picked.clear();
 
+    填期限下拉(scan && scan.retentionOptions, scan && scan.retention);
+
     const all = ((scan && scan.processes) || []).slice()
       .sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9));
 
@@ -60,15 +83,52 @@
     node('tablewrap').hidden = shown === 0;
     node('empty').hidden = shown !== 0;
     if (shown === 0) {
-      const label = filter === 'all' ? '没发现可疑进程' : `这一类没有：${KIND_LABEL[filter] || filter}`;
+      let label;
+      if (filter !== 'all') {
+        label = `这一类没有：${KIND_LABEL[filter] || filter}`;
+      } else if (scan && scan.hidden) {
+        label = `按「${scan.retentionLabel}」期限筛掉了全部 ${scan.hidden} 个僵尸——它们退出都超过 ${scan.retentionLabel} 了`;
+      } else {
+        label = '没发现可疑进程';
+      }
       setText(node('empty'), scan ? `${label}。${scan.total ? `扫了 ${scan.total} 个进程。` : ''}` : '还没扫描。');
     }
 
-    setText(node('filterMeta'), scan
-      ? `共 ${all.length} 个 · 采集方式 ${scan.source} · ${scan.duration} 秒`
-      : '');
+    setText(node('filterMeta'), scan ? metaText(scan, all.length) : '');
     syncHeaderCheck();
     updatePickInfo();
+  }
+
+  // 「找到多少」和「显示多少」两个数都要写出来——
+  // 少显示了几条却不说，那是这工具最招人烦的地方。
+  function metaText(结果, 显示数) {
+    const found = (结果.found || {});
+    const 找到 = found.total ?? 显示数;
+    let 的话 = `找到 ${找到} 个 · 显示 ${显示数} 个`;
+    const 藏 = 结果.hidden || 0;
+    的话 += `（保留期限 ${结果.retentionLabel}`;
+    的话 += 藏 ? `，藏起 ${藏} 个更早退出的）` : '）';
+    的话 += ` · 采集方式 ${结果.source} · ${结果.duration} 秒`;
+    return 的话;
+  }
+
+  // 下拉框的选项由服务端给，**不在前端再抄一份**——
+  // 两份清单各改各的，早晚对不上。
+  function 填期限下拉(选项, 当前) {
+    const sel = node('selRetention');
+    if (!sel) return;
+    const list = 选项 || [];
+    const key = list.map((o) => o.value).join(',');
+    if (sel.dataset.key !== key) {
+      sel.textContent = '';
+      for (const opt of list) {
+        const o = el('option', '', opt.label);
+        o.value = String(opt.value);
+        sel.appendChild(o);
+      }
+      sel.dataset.key = key;
+    }
+    sel.value = String(当前);
   }
 
   function buildRow(p) {
@@ -219,6 +279,21 @@
         render(true);       // 换个筛选不该把已经勾好的弄丢
       });
     }
+
+    // 改保留期限：**不重扫**。完整结果服务器还留着，重扫要遍历 PID 空间，
+    // 为了换个下拉框重来一遍不值当。
+    node('selRetention').addEventListener('change', async (ev) => {
+      const 值 = Number(ev.target.value);
+      if (!Number.isFinite(值)) return;
+      retention = 值;
+      记期限(值);
+      try {
+        scan = await api('/api/filter', { retention: 值 });
+        render(true);       // 换期限不该把已经勾好的弄丢
+      } catch (err) {
+        toast(err.message || '改保留期限失败', 'err');
+      }
+    });
   }
 
   // 启动

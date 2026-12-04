@@ -4,6 +4,14 @@
  * 和这个工具特有的零件：统计卡、判定说明、进程表、底部操作栏。
  */
 
+/* 品牌色必须自己定 —— 母本 webkit.css 只「引用」var(--accent)（主按钮底色、
+ * 焦点环、复选框选中色），从不定义它。漏了这一段，主按钮就是透明底、
+ * 键盘焦点环也看不见。 */
+:root {
+  --accent: #d24b74;
+  --accent-soft: rgba(210, 75, 116, .2);
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -184,6 +192,30 @@ body {
   font-size: 12px;
   color: var(--text-3);
 }
+
+/* 保留期限下拉框 */
+.retention {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.retention select {
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.retention select:hover { border-color: var(--text-3); }
+.retention select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 /* --------------------------------------------------------------- 表格 */
 .tablewrap {

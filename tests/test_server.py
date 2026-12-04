@@ -69,6 +69,47 @@ def test_没这个接口(客户端):
     assert 客户端.get_any("/api/nope")["ok"] is False
 
 
+# ---------------------------------------------------------------- 保留期限
+def test_扫描默认带期限(客户端):
+    结果 = 客户端.post_data("/api/scan", {})
+    assert 结果["retention"] == scanner.DEFAULT_RETENTION
+    assert 结果["retentionLabel"]
+    assert 结果["retentionOptions"], "下拉框的选项得由服务端给"
+    assert "found" in 结果 and "shown" in 结果 and "hidden" in 结果
+
+
+def test_扫描能指定期限(客户端):
+    结果 = 客户端.post_data("/api/scan", {"retention": 0})
+    assert 结果["retention"] == 0
+    assert 结果["retentionLabel"] == "全部"
+    # 期限为 0 = 全部保留，显示数必须等于找到数
+    assert 结果["shown"] == 结果["found"]["total"]
+    assert 结果["hidden"] == 0
+
+
+def test_改期限不重扫(客户端):
+    """改期限只是重新过一遍筛——scanId 不该变，也不该重新扫系统。"""
+    第一次 = 客户端.post_data("/api/scan", {})
+    第二次 = 客户端.post_data("/api/filter", {"retention": 0})
+    assert 第二次["scanId"] == 第一次["scanId"], "换期限不该换掉这次扫描的身份"
+    assert 第二次["retention"] == 0
+    assert 第二次["shown"] >= 第一次["shown"], "放宽期限只会多显示，不会少显示"
+
+
+def test_改期限不需要先扫描(客户端):
+    """没扫过就改期限，不该崩，返回空结果就行。"""
+    回复 = 客户端.post_data("/api/filter", {"retention": 3600})
+    assert 回复["processes"] == []
+    assert 回复["shown"] == 0
+    assert 回复["retention"] == 3600
+
+
+def test_状态里有期限(客户端):
+    st = 客户端.data("/api/status")
+    assert st["retention"] == scanner.DEFAULT_RETENTION
+    assert st["retentionLabel"]
+
+
 # ---------------------------------------------------------------- 结束
 def test_没确认不结束(客户端):
     客户端.post_data("/api/scan", {})

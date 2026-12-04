@@ -45,6 +45,10 @@
       <span class="tag tag-info">无主残留</span>
       <span>父进程已经退出，它还在跑。<b>在 Windows 上这是常态而不是异常</b>，所以这条只当线索，最终由你决定。</span>
     </div>
+    <div class="explain-item">
+      <span class="tag tag-info">保留期限</span>
+      <span>还在跑的<b>一直保留</b>；已经退出的按你选的期限算——选「2 小时」就只留最近 2 小时内退出的。退出时间读不出来的也留着，不藏读不准的东西。</span>
+    </div>
   </section>
 
   <!-- 筛选 -->
@@ -53,6 +57,10 @@
     <button class="chip" data-filter="zombie">僵尸</button>
     <button class="chip" data-filter="orphan">无主残留</button>
     <span class="grow"></span>
+    <label class="retention" title="已退出的进程保留多久">
+      <span>保留期限</span>
+      <select id="selRetention"></select>
+    </label>
     <span class="filter-meta" id="filterMeta"></span>
   </div>
 

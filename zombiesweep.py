@@ -14,6 +14,7 @@ import threading
 import urllib.request
 import webbrowser
 
+from core import scanner
 from core.server import SweepApp, create_server
 
 BANNER = """
@@ -21,6 +22,7 @@ BANNER = """
   ────────────────────────────────────────────
   界面地址   {url}
   找什么     已终止未回收的进程 / 卸载没卸干净的残留 / 父进程已退出的残留
+  保留期限   {retention}（还在跑的进程一直保留）
   动手底线   结束前核对创建时间，PID 被复用的跳过；有窗口的先让它自己退出
   按 Ctrl+C 退出
 """
@@ -57,6 +59,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8960)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--retention", type=int, default=None,
+                        help="已退出进程的保留期限（秒）。0 = 全部保留，默认 2 天")
     args = parser.parse_args(argv)
 
     if _already_running(args.host, args.port):
@@ -66,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
             webbrowser.open(url)
         return 0
 
-    app = SweepApp(port=args.port, host=args.host)
+    app = SweepApp(port=args.port, host=args.host, retention=args.retention)
     try:
         server = create_server(app, args.host, args.port)
     except RuntimeError as exc:
@@ -74,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     url = f"http://{app.host}:{app.port}/"
-    _out(BANNER.format(url=url))
+    _out(BANNER.format(url=url, retention=scanner.retention_label(app.retention)))
     if not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
 

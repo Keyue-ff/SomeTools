@@ -399,13 +399,17 @@ def port_map(listening_only: bool = True) -> dict[int, list[int]]:
     """pid -> 它占着的端口。
 
     用 netstat 解析：纯标准库，不给工具加依赖，而且够快。
+
+    **不能带 `-p tcp`**：实测 `netstat -ano -p tcp` 会把 IPv6 监听**整个漏掉**
+    （起一个 `[::1]` 监听，`-p tcp` 命中 0 行，不带 `-p` 才看得到）。
+    所以不带 `-p`，自己按第一列是不是 TCP 来筛。
     """
     out: dict[int, list[int]] = {}
     if not IS_WINDOWS:
         return out
     try:
         done = subprocess.run(
-            ["netstat", "-ano", "-p", "tcp"],
+            ["netstat", "-ano"],
             capture_output=True, timeout=20, creationflags=0x08000000,
         )
     except Exception:
@@ -413,7 +417,8 @@ def port_map(listening_only: bool = True) -> dict[int, list[int]]:
     text = (done.stdout or b"").decode("utf-8", "replace")
     for line in text.splitlines():
         parts = line.split()
-        # TCP  0.0.0.0:135  0.0.0.0:0  LISTENING  1234
+        # TCP    0.0.0.0:135    0.0.0.0:0    LISTENING    1234
+        # TCP    [::1]:51271    [::]:0       LISTENING    25588
         if len(parts) < 5 or parts[0].upper() != "TCP":
             continue
         if listening_only and parts[3].upper() != "LISTENING":
