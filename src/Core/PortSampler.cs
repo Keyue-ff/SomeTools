@@ -58,7 +58,8 @@ public static class PortSampler
                 ProcessPath = d.Path,
                 CommandLine = d.Cmd,
                 Purpose = label,
-                Kind = kind
+                Kind = kind,
+                Exposed = IsExposed(e.LocalAddress)
             };
 
             // 只有开发服务器才谈得上"项目目录"
@@ -83,5 +84,19 @@ public static class PortSampler
 
         foreach (var kv in listenPortsByPid) kv.Value.Sort();
         return rows;
+    }
+
+    /// <summary>这个端口是绑在所有网卡上（同网段能连），还是只在本机回环。</summary>
+    /// <remarks>
+    /// 0.0.0.0 与 :: 是「所有网卡」——同网段的人能连上，是安全上要注意的那一类。
+    /// 127.0.0.1 与 ::1 是回环，只有本机能连。
+    /// 具体网卡 IP（192.168.x.x）也算对外：局域网里能连。
+    /// </remarks>
+    private static bool IsExposed(string? address)
+    {
+        if (string.IsNullOrEmpty(address)) return false;
+        if (address == "::1") return false;
+        if (address.StartsWith("127.", StringComparison.Ordinal)) return false;
+        return true;
     }
 }

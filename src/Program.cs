@@ -59,6 +59,7 @@ internal static class Program
             {
                 sb.AppendLine(new string('-', 70));
                 sb.AppendLine($"协议     : {r.Protocol}  {r.LocalAddress}:{r.LocalPort}  {r.StateText}");
+                sb.AppendLine($"可达范围 : {r.ScopeText}（{(r.Exposed ? "绑在所有网卡上，同网段能连" : "只在本机回环")}）");
                 sb.AppendLine($"PID      : {r.Pid}");
                 sb.AppendLine($"进程     : {r.ProcessName}");
                 sb.AppendLine($"识别结果 : {r.Purpose}   (Kind={r.Kind})");

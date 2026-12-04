@@ -18,7 +18,7 @@ public class PortView : Panel, IThemed
     private readonly UiDropdown _filter = new(new[]
     {
         "全部用途", "仅监听", "已建立连接", "开发服务器", "数据库 / 缓存",
-        "端口转发", "系统端口 ≤1024"
+        "端口转发", "系统端口 ≤1024", "对外开放的"
     });
     private readonly PortDetailBar _detail = new();
 
@@ -118,6 +118,7 @@ public class PortView : Panel, IThemed
         Col("pid", "PID", 7, right: true, mono: true);
         Col("proc", "进程", 15);
         Col("purpose", "用途 / 识别", 19);
+        Col("scope", "可达", 8);
 
         _grid.CellValueNeeded += (_, e) =>
         {
@@ -132,7 +133,8 @@ public class PortView : Panel, IThemed
                 4 => r.RemoteEndpoint,
                 5 => r.Pid,
                 6 => r.ProcessName,
-                _ => r.Purpose
+                7 => r.Purpose,
+                _ => r.ScopeText
             };
         };
 
@@ -180,6 +182,17 @@ public class PortView : Panel, IThemed
                     _ => (Theme.TagGrayBg, Theme.TagGrayFg)
                 };
                 ThemedGrid.PaintTag(g, e.CellBounds, r.Purpose, bg, fg);
+                e.Handled = true;
+            }
+            else if (e.ColumnIndex == 8)
+            {
+                // 对外开放是安全上该留意的那一类，用醒目色标出来
+                e.PaintBackground(e.ClipBounds, true);
+                using (var b = new SolidBrush(back)) g.FillRectangle(b, e.CellBounds);
+                var (bg, fg) = r.Exposed
+                    ? (Theme.TagSysBg, Theme.TagSysFg)
+                    : (Theme.TagGrayBg, Theme.TagGrayFg);
+                ThemedGrid.PaintTag(g, e.CellBounds, r.ScopeText, bg, fg);
                 e.Handled = true;
             }
         };
@@ -252,6 +265,7 @@ public class PortView : Panel, IThemed
                 case 4: if (p.Kind != PortKind.Database) continue; break;
                 case 5: if (p.Kind != PortKind.Forwarder) continue; break;
                 case 6: if (p.LocalPort > 1024) continue; break;
+                case 7: if (!p.Exposed) continue; break;
             }
 
             if (hasQ && !p.SearchBlob.Contains(q)) continue;
@@ -267,7 +281,8 @@ public class PortView : Panel, IThemed
             4 => (a, b) => string.Compare(a.RemoteEndpoint, b.RemoteEndpoint, StringComparison.Ordinal),
             5 => (a, b) => a.Pid.CompareTo(b.Pid),
             6 => (a, b) => string.Compare(a.ProcessName, b.ProcessName, StringComparison.OrdinalIgnoreCase),
-            _ => (a, b) => string.Compare(a.Purpose, b.Purpose, StringComparison.Ordinal)
+            7 => (a, b) => string.Compare(a.Purpose, b.Purpose, StringComparison.Ordinal),
+            _ => (a, b) => a.Exposed.CompareTo(b.Exposed)
         };
         list.Sort(cmp);
         if (_sortDesc) list.Reverse();

@@ -145,9 +145,15 @@ public sealed class PortRow
 
     public string RemoteEndpoint => RemotePort > 0 ? $"{RemoteAddress}:{RemotePort}" : "-";
 
+    /// <summary>绑在所有网卡上（同网段能连）还是只在本机回环。</summary>
+    public bool Exposed { get; set; }
+
+    /// <summary>对外 / 本机 —— 给界面显示用。</summary>
+    public string ScopeText => Exposed ? "对外" : "本机";
+
     private string? _blob;
     public string SearchBlob => _blob ??=
-        $"{Protocol} {LocalAddress} {LocalPort} {RemoteAddress} {RemotePort} {State} {StateText} {Pid} {ProcessName} {Purpose} {ProcessPath} {CommandLine}"
+        $"{Protocol} {LocalAddress} {LocalPort} {RemoteAddress} {RemotePort} {State} {StateText} {Pid} {ProcessName} {Purpose} {ScopeText} {ProcessPath} {CommandLine}"
             .ToLowerInvariant();
 
     public void InvalidateSearchBlob() => _blob = null;
