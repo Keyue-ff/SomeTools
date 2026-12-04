@@ -1,0 +1,376 @@
+/* StartupAudit · 启动项审计 —— 样式
+ *
+ * 中性的颜色 / 圆角 / 阴影全部来自 webkit.css（母本），这里只写自己的布局
+ * 和这个工具特有的零件：统计卡、说明、启动项表、底部操作栏。
+ *
+ * --accent / --accent-soft 是这个工具自己的品牌色：webkit.css 的 .btn-primary 和
+ * 焦点环都读它，但母本里没有定义，得由各工具自己给。
+ */
+
+:root {
+  --accent: #2f6fed;
+  --accent-soft: #e8f0fe;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.55 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+/* --------------------------------------------------------------- 顶栏 */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+
+.logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(140deg, var(--accent), #59b0f5);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: .5px;
+}
+
+.bar-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* --------------------------------------------------------------- 主体 */
+.main {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 18px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.grow { flex: 1 1 auto; }
+
+.empty {
+  margin: 40px auto;
+  color: var(--text-3);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------- 统计卡 */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.stat {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: var(--shadow-sm);
+}
+
+.stat-label {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.stat b {
+  font-size: 21px;
+  font-weight: 650;
+  color: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------- 说明 */
+.explain {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.8px;
+  color: var(--text-2);
+}
+
+.explain-item {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+
+.explain-item b { color: var(--text-strong); }
+
+.explain code {
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--surface-3);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.tag {
+  flex: 0 0 auto;
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tag-bad  { background: var(--bad-soft);  color: var(--bad); }
+.tag-warn { background: var(--warn-soft); color: var(--warn); }
+.tag-ok   { background: var(--ok-soft);   color: var(--ok); }
+.tag-info { background: var(--info-soft); color: var(--info); }
+
+/* 四类来源各一个颜色，扫一眼就知道这条是哪来的 */
+.tag-registry { background: var(--accent-soft); color: var(--accent); }
+.tag-folder   { background: var(--warn-soft);   color: var(--warn); }
+.tag-task     { background: var(--info-soft);   color: var(--info); }
+.tag-service  { background: var(--surface-3);   color: var(--text-2); }
+
+/* --------------------------------------------------------------- 筛选 */
+.filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--text-2);
+  border-radius: 999px;
+  padding: 5px 13px;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background .15s var(--ease), color .15s var(--ease);
+}
+
+.chip:hover { background: var(--surface-3); }
+
+.chip.is-active {
+  background: var(--text-strong);
+  border-color: var(--text-strong);
+  color: var(--surface);
+}
+
+.filter-meta {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* --------------------------------------------------------------- 告警 */
+.problems {
+  background: var(--warn-soft);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--warn);
+}
+
+.problems .problem {
+  display: flex;
+  gap: 6px;
+}
+
+.problems .problem::before {
+  content: "!";
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--warn);
+  color: var(--surface);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+/* --------------------------------------------------------------- 表格 */
+.tablewrap {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  overflow: auto;
+  box-shadow: var(--shadow-sm);
+}
+
+.ptable {
+  width: 100%;
+  /* 不给最小宽度的话，窄屏下各列会被挤扁，命令那一列折成十几行、行高失控。
+     容器本来就能横向滚，让表格保持自然宽度。 */
+  min-width: 1180px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.ptable th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 11.5px;
+  color: var(--text-3);
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  white-space: nowrap;
+}
+
+.ptable td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line-soft);
+  vertical-align: top;
+}
+
+.ptable tr:last-child td { border-bottom: none; }
+.ptable tbody tr:hover { background: var(--surface-2); }
+.ptable tr.is-picked { background: var(--accent-soft); }
+.ptable tr.is-off .iname { color: var(--text-3); }
+
+.col-check { width: 34px; }
+.col-source { width: 104px; }
+.col-trigger { width: 104px; }
+.col-state { width: 168px; }
+.col-run { width: 176px; }
+
+.col-name { min-width: 190px; max-width: 280px; }
+
+.col-name .iname {
+  display: block;
+  font-weight: 600;
+  color: var(--text-strong);
+  word-break: break-all;
+}
+
+.col-name .ilocation,
+.col-cmd .idetail {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-3);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.col-cmd { min-width: 260px; max-width: 380px; }
+
+.col-cmd .cmd {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-2);
+  word-break: break-all;
+}
+
+.col-source .scope {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.col-state .bytool,
+.col-state .note {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.col-state .note { color: var(--warn); }
+
+.col-run .run-yes,
+.col-run .run-no,
+.col-run .run-unknown {
+  display: block;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.col-run .run-yes { color: var(--ok); }
+.col-run .run-no { color: var(--text-3); }
+.col-run .run-unknown { color: var(--text-3); }
+
+.col-run .run-how {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-3);
+  word-break: break-all;
+}
+
+/* --------------------------------------------------------------- 操作栏 */
+.actionbar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+}
+
+.pick-info {
+  font-size: 13px;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.btn-danger {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) { filter: brightness(1.06); }
+.btn-danger:disabled { opacity: .5; cursor: not-allowed; }
+
+/* --------------------------------------------------------------- 窄屏 */
+@media (max-width: 720px) {
+  .bar { flex-wrap: wrap; }
+  .bar-right { margin-left: 0; width: 100%; }
+  /* 窄屏不藏列：给 td 加 display:none 会破坏表格的列结构。
+     信息一个不丢，横向滚着看。 */
+  .ptable { min-width: 1180px; }
+}

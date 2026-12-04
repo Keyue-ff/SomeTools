@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="app-token" content="{{APP_TOKEN}}">
+<meta name="app-name" content="StartupAudit">
+<meta name="app-base" content="{{APP_BASE}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StartupAudit · 启动项审计</title>
+<link rel="stylesheet" href="/static/webkit.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <div class="logo">SA</div>
+    <div class="brand-text">
+      <strong>StartupAudit</strong>
+      <em>启动项审计</em>
+    </div>
+  </div>
+
+  <div class="bar-right">
+    <button class="btn btn-primary" id="btnScan">开始扫描</button>
+  </div>
+</header>
+
+<main class="main" id="main">
+  <!-- 统计 -->
+  <section class="stats" id="stats">
+    <div class="stat"><span class="stat-label">注册表</span><b id="stRegistry">—</b></div>
+    <div class="stat"><span class="stat-label">启动文件夹</span><b id="stFolder">—</b></div>
+    <div class="stat"><span class="stat-label">计划任务</span><b id="stTask">—</b></div>
+    <div class="stat"><span class="stat-label">服务</span><b id="stService">—</b></div>
+    <div class="stat"><span class="stat-label">已禁用</span><b id="stDisabled">—</b></div>
+    <div class="stat"><span class="stat-label">扫描用时</span><b id="stDuration">—</b></div>
+  </section>
+
+  <!-- 说明 -->
+  <section class="explain" id="explain">
+    <div class="explain-item">
+      <span class="tag tag-info">四类来源</span>
+      <span>注册表 <code>Run</code> / <code>RunOnce</code>（含 32 位视图）· 启动文件夹里的 <code>.lnk</code> / <code>.bat</code> / <code>.exe</code> · 触发器是「登录时」或「开机时」的计划任务 · <code>Start=2</code> 的服务。</span>
+    </div>
+    <div class="explain-item">
+      <span class="tag tag-ok">禁用可逆</span>
+      <span>注册表值<b>记下来再删</b>，启动文件夹的文件<b>挪进工具的 backup/ 目录</b>（不删），计划任务用 <code>/disable</code>，服务改成「手动」。每一笔都记在 <code>startup.json</code> 里，随时用「恢复所选」还原。</span>
+    </div>
+    <div class="explain-item">
+      <span class="tag tag-warn">不给勾的</span>
+      <span>原值记不清的、当前权限改不动的、系统关键服务——它们<b>不许禁用</b>，鼠标停在勾选框上能看到原因。</span>
+    </div>
+  </section>
+
+  <!-- 筛选 -->
+  <div class="filters">
+    <button class="chip is-active" data-filter="all">全部</button>
+    <button class="chip" data-filter="registry">注册表</button>
+    <button class="chip" data-filter="folder">启动文件夹</button>
+    <button class="chip" data-filter="task">计划任务</button>
+    <button class="chip" data-filter="service">服务</button>
+    <label class="check"><input type="checkbox" id="chkEnabledOnly"> 只看已启用</label>
+    <span class="grow"></span>
+    <span class="filter-meta" id="filterMeta"></span>
+  </div>
+
+  <div class="problems" id="problems" hidden></div>
+
+  <!-- 列表 -->
+  <div class="tablewrap" id="tablewrap" hidden>
+    <table class="ptable">
+      <thead>
+        <tr>
+          <th class="col-check"><input type="checkbox" id="chkAll" title="全选"></th>
+          <th class="col-name">名称</th>
+          <th class="col-source">来源</th>
+          <th class="col-cmd">命令</th>
+          <th class="col-trigger">触发方式</th>
+          <th class="col-state">状态</th>
+          <th class="col-run">对应进程</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <p class="empty" id="empty" hidden></p>
+
+  <!-- 操作栏 -->
+  <footer class="actionbar" id="actionbar">
+    <span class="pick-info" id="pickInfo">已选 0 个</span>
+    <span class="grow"></span>
+    <button class="btn" id="btnCancel">取消选择</button>
+    <button class="btn" id="btnRestore">恢复所选</button>
+    <button class="btn btn-danger" id="btnDisable">禁用所选</button>
+  </footer>
+</main>
+
+<div class="toasts" id="toasts"></div>
+<script src="/static/webkit.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
