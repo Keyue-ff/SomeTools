@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CSS 解析探针</title>
+<!-- 只引母本。用相对路径，母本改了这里跟着改。 -->
+<link rel="stylesheet" href="../webkit.css">
+</head>
+<body>
+<!-- 探针元素：主按钮的背景色能读出颜色，就说明 --accent 解析成功了 -->
+<button class="btn btn-primary" id="probe">探针</button>
+<pre id="out" hidden></pre>
+<script>
+/* 把 CSSOM 里的规则数出来，再检查每条 var() 引用有没有对应的定义。
+ * 结果写进 <pre id="out">，Chrome --dump-dom 就能读回来。 */
+(function () {
+  var rules = [];
+  var uses = [];
+
+  function collect(list) {
+    for (var i = 0; i < list.length; i++) {
+      var rule = list[i];
+      var kind = rule.constructor.name;
+
+      if (kind === 'CSSStyleRule') {
+        rules.push({ kind: 'style', sel: rule.selectorText,
+                     text: rule.style.cssText || '' });
+        var text = rule.style.cssText || '';
+        var re = /var\(\s*(--[A-Za-z0-9_-]+)/g;
+        var m;
+        while ((m = re.exec(text)) !== null) {
+          uses.push({ var: m[1], sel: rule.selectorText });
+        }
+      } else if (kind === 'CSSMediaRule' || kind === 'CSSSupportsRule') {
+        rules.push({ kind: kind === 'CSSMediaRule' ? 'media' : 'supports',
+                     sel: rule.conditionText || rule.cssText.split('{')[0] });
+        collect(rule.cssRules);
+      } else if (kind === 'CSSKeyframesRule') {
+        rules.push({ kind: 'keyframes', sel: rule.name });
+        for (var j = 0; j < rule.cssRules.length; j++) {
+          rules.push({ kind: 'keyframe', sel: rule.cssRules[j].keyText });
+        }
+      } else if (kind === 'CSSFontFaceRule') {
+        rules.push({ kind: 'fontface', sel: rule.style.fontFamily || '' });
+      } else {
+        rules.push({ kind: kind, sel: '' });
+      }
+    }
+  }
+
+  var payload = { error: '' };
+  try {
+    var sheet = document.styleSheets[0];
+    collect(sheet.cssRules);
+  } catch (err) {
+    payload.error = String(err && err.message ? err.message : err);
+  }
+
+  /* 每条 var() 引用，去根元素上问一遍这个自定义属性到底有没有值。
+   * 空字符串 = 没定义（这条声明会被整条丢掉）。 */
+  var undefinedVars = [];
+  var seen = {};
+  for (var i = 0; i < uses.length; i++) {
+    var name = uses[i].var;
+    var value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    if (!value) {
+      var key = name + '|' + uses[i].sel;
+      if (!seen[key]) {
+        seen[key] = true;
+        undefinedVars.push({ var: name, sel: uses[i].sel });
+      }
+    }
+  }
+
+  /* 根元素上到底有哪些自定义属性（值非空才算数） */
+  var defined = [];
+  var computed = getComputedStyle(document.documentElement);
+  for (var i = 0; i < computed.length; i++) {
+    var prop = computed.item(i);
+    if (prop.indexOf('--') === 0 && computed.getPropertyValue(prop).trim()) {
+      defined.push(prop);
+    }
+  }
+
+  payload.href = sheet ? sheet.href : '';
+  payload.ruleCount = rules.length;
+  payload.rules = rules;
+  payload.uses = uses.length;
+  payload.usesList = uses;
+  payload.undefinedVars = undefinedVars;
+  payload.definedVars = defined.sort();
+  var probe = document.getElementById('probe');
+  payload.probeBackground = probe ? getComputedStyle(probe).backgroundColor : '';
+  payload.probeOutline = probe ? getComputedStyle(probe).outlineColor : '';
+
+  document.getElementById('out').textContent = JSON.stringify(payload);
+})();
+</script>
+</body>
+</html>

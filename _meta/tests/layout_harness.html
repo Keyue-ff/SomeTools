@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>外壳布局探针</title>
+<!-- 只引母本。母本改了，这里跟着改。 -->
+<link rel="stylesheet" href="../webkit.css">
+<style>
+/* 复刻各工具自己的 body 外壳（**不是母本的一部分**）：
+   body 是一列 flex、整屏高，.main 在里面自己滚。
+   三个同模板的工具（FileUnlock / StartupAudit / ZombieSweep）都是这么写的。 */
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; }
+/* logo 的渐变是品牌，母本里没有，这里内联一个，免得 logo 看着是空的 */
+.logo { background: linear-gradient(140deg, #3b5bdb, #1f5288); }
+/* 标签：各工具自己的零件，母本里没有 */
+.tag {
+  flex: 0 0 auto;
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #fdecec;
+  color: #d93636;
+}
+.retention {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand">
+    <div class="logo">ZS</div>
+    <div class="brand-text">
+      <strong>LayoutProbe</strong>
+      <em>外壳布局探针</em>
+    </div>
+  </div>
+  <div class="bar-right">
+    <span class="scan-chip"><i></i><span>正在扫描</span></span>
+    <button class="btn">设置</button>
+    <button class="btn btn-primary">开始扫描</button>
+  </div>
+</header>
+
+<main class="main" id="main">
+  <!-- 统计区 -->
+  <section class="stats">
+    <div class="stat"><span class="stat-label">在跑的进程</span><b>412</b></div>
+    <div class="stat"><span class="stat-label">僵尸</span><b>37</b></div>
+    <div class="stat"><span class="stat-label">无主残留</span><b>128</b></div>
+    <div class="stat"><span class="stat-label">扫描用时</span><b>3.2 s</b></div>
+  </section>
+
+  <!-- 判定说明 -->
+  <section class="explain">
+    <div class="explain-item">
+      <span class="tag">僵尸</span>
+      <span>进程已经退出，但句柄没释放，PID 和内存还占着。<b>它们结束不了</b>——要回收得关掉握着它句柄的那个进程。</span>
+    </div>
+    <div class="explain-item">
+      <span class="tag" style="background:#f1f3f7;color:#59627a">无主残留</span>
+      <span>父进程已经退出，它还在跑。<b>在 Windows 上这是常态而不是异常</b>，所以这条只当线索，最终由你决定。</span>
+    </div>
+    <div class="explain-item">
+      <span class="tag" style="background:#f1f3f7;color:#59627a">保留期限</span>
+      <span>还在跑的<b>一直保留</b>；已经退出的按你选的期限算——选「2 小时」就只留最近 2 小时内退出的。退出时间读不出来的也留着，不藏读不准的东西。</span>
+    </div>
+  </section>
+
+  <!-- 筛选 -->
+  <div class="filters">
+    <button class="chip is-active">全部</button>
+    <button class="chip">僵尸</button>
+    <button class="chip">无主残留</button>
+    <span class="grow"></span>
+    <label class="retention">
+      <span>保留期限</span>
+      <select><option>2 小时</option><option>1 天</option><option>7 天</option></select>
+    </label>
+    <span class="filter-meta">共 412 条</span>
+  </div>
+
+  <!-- 表格 -->
+  <div class="tablewrap" id="tablewrap">
+    <table class="ptable">
+      <thead>
+        <tr>
+          <th class="col-check"><input type="checkbox"></th>
+          <th>类别</th>
+          <th>进程</th>
+          <th>PID</th>
+          <th>父进程</th>
+          <th>内存</th>
+          <th>时间</th>
+          <th>端口</th>
+          <th>窗口</th>
+          <th>依据</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <!-- 底部操作栏 -->
+  <footer class="actionbar" id="actionbar">
+    <span class="pick-info">已选 0 个</span>
+    <span class="grow"></span>
+    <label class="check inline"><input type="checkbox" checked> 先让它自己退出</label>
+    <button class="btn">取消选择</button>
+    <button class="btn">结束所选</button>
+  </footer>
+</main>
+
+<pre id="out" hidden></pre>
+
+<script>
+/* 造 30 行够宽够长的数据：宽表格 + 长路径 + 长依据 */
+(function () {
+  var names = ['systemd.exe', 'explorer.exe', 'svchost.exe', 'node.exe', 'chrome.exe',
+               'Everything.exe', 'SearchIndexer.exe', 'Teams.exe', 'TeamsChatUpdater.exe',
+               'Code.exe', 'Code Helper.exe', 'Adobe Desktop Service.exe'];
+  var cmds = ['C:\\Windows\\System32\\svchost.exe -k netsvcs -p -s Schedule',
+              'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe --type=renderer --lang=zh-CN',
+              'C:\\Program Files\\Microsoft Office\\root\\Office16\\OUTLOOK.EXE /Embedding'];
+  var why = ['进程已经退出，但句柄没释放，PID 和内存还占着——它们结束不了，要回收得关掉握着它句柄的那个进程。',
+             '父进程已经退出，它还在跑。在 Windows 上这是常态而不是异常，所以这条只当线索，最终由你决定。'];
+  var tbody = document.getElementById('rows');
+  var html = '';
+  for (var i = 0; i < 30; i++) {
+    html += '<tr>'
+      + '<td><input type="checkbox"></td>'
+      + '<td>' + (i % 3 === 0 ? '僵尸' : '无主残留') + '</td>'
+      + '<td><span class="pname">' + names[i % names.length] + '</span>'
+      + '<span class="pcmd">' + cmds[i % cmds.length] + '</span></td>'
+      + '<td>' + (1000 + i * 37) + '</td>'
+      + '<td>services.exe</td>'
+      + '<td>' + (8 + i * 3) + ' MB</td>'
+      + '<td>2026-12-04 12:' + (10 + i) + ':02</td>'
+      + '<td>—</td>'
+      + '<td>有</td>'
+      + '<td>' + why[i % why.length] + '</td>'
+      + '</tr>';
+  }
+  tbody.innerHTML = html;
+})();
+
+/* 量：页面级横向滚动、统计区列数、表格内部滚动、操作栏遮挡、顶栏换行 */
+function measure() {
+  var de = document.documentElement;
+  var main = document.getElementById('main');
+  var wrap = document.getElementById('tablewrap');
+  var table = wrap.querySelector('.ptable');
+  var stats = document.querySelector('.stats');
+  var actionbar = document.getElementById('actionbar');
+  var brand = document.querySelector('.brand');
+  var barRight = document.querySelector('.bar-right');
+  var bar = document.querySelector('.bar');
+  var rows = table.querySelectorAll('tbody tr');
+  var lastRow = rows[rows.length - 1];
+  var midRow = rows[Math.floor(rows.length / 2)];
+  var item = document.querySelector('.explain-item');
+  var itemText = item.querySelector('span:last-child');
+  var select = document.querySelector('.retention select');
+
+  var statsStyle = getComputedStyle(stats);
+  /* auto-fit 会把空轨道列成 0px，真正占地方的才算一列 */
+  var columns = statsStyle.gridTemplateColumns.trim().split(/\s+/).filter(function (x) {
+    return x && x !== '0px';
+  }).length;
+
+  /* 表格卡片自己滚：.tablewrap 是 .main 的 flex 子项，会被压到剩多少算多少，
+     表格在里面上下左右都滚。操作栏在卡片**下面**，不是盖在上面。 */
+  var wrapRect0 = wrap.getBoundingClientRect();
+  wrap.scrollTop = wrap.scrollHeight;
+  var lastRect = lastRow.getBoundingClientRect();
+  var wrapRect = wrap.getBoundingClientRect();
+  var barRect = actionbar.getBoundingClientRect();
+  var lastRowInWrap = lastRect.bottom <= wrapRect.bottom + 1
+                   && lastRect.top >= wrapRect.top - 1;
+  var actionbarOverlapsTable = barRect.top < wrapRect.bottom - 1
+                            && barRect.bottom > wrapRect.top + 1;
+  var actionbarVisible = barRect.bottom <= window.innerHeight + 1
+                      && barRect.top >= -1;
+  wrap.scrollTop = 0;
+
+  /* 主体的内容比一屏高时，.main 自己滚；滚到底后操作栏还要完整在视口里 */
+  main.scrollTop = main.scrollHeight;
+  var mainScrolled = main.scrollTop;
+  var barRect2 = actionbar.getBoundingClientRect();
+  var actionbarVisibleAtBottom = barRect2.bottom <= main.getBoundingClientRect().bottom + 1;
+  main.scrollTop = 0;
+
+  var textStyle = getComputedStyle(itemText);
+  var lineHeight = parseFloat(textStyle.lineHeight) || 16;
+
+  return {
+    innerWidth: window.innerWidth,
+    innerHeight: window.innerHeight,
+    docScrollWidth: de.scrollWidth,
+    docClientWidth: de.clientWidth,
+    pageHScroll: de.scrollWidth > de.clientWidth,
+    bodyScrollWidth: document.body.scrollWidth,
+    mainScrollWidth: main.scrollWidth,
+    mainClientWidth: main.clientWidth,
+    mainHScroll: main.scrollWidth > main.clientWidth,
+    mainScrollHeight: main.scrollHeight,
+    mainClientHeight: main.clientHeight,
+    mainOverflow: getComputedStyle(main).overflow,
+    mainFlex: getComputedStyle(main).flex,
+    mainMinHeight: getComputedStyle(main).minHeight,
+    mainScrolledTo: mainScrolled,
+    bodyScrollHeight: document.body.scrollHeight,
+    bodyClientHeight: document.body.clientHeight,
+    bodyOverflow: getComputedStyle(document.body).overflow,
+    bodyDisplay: getComputedStyle(document.body).display,
+    wrapScrollWidth: wrap.scrollWidth,
+    wrapClientWidth: wrap.clientWidth,
+    wrapHScroll: wrap.scrollWidth > wrap.clientWidth,
+    wrapScrollHeight: wrap.scrollHeight,
+    wrapClientHeight: wrap.clientHeight,
+    wrapVScroll: wrap.scrollHeight > wrap.clientHeight,
+    tableWidth: Math.round(table.getBoundingClientRect().width),
+    statsColumns: columns,
+    statsTemplate: statsStyle.gridTemplateColumns,
+    barWrapped: Math.abs(brand.getBoundingClientRect().top - barRight.getBoundingClientRect().top) > 2,
+    barHeight: Math.round(bar.getBoundingClientRect().height),
+    actionbarHeight: Math.round(barRect.height),
+    lastRowInWrap: lastRowInWrap,
+    actionbarOverlapsTable: actionbarOverlapsTable,
+    actionbarVisible: actionbarVisible,
+    actionbarVisibleAtBottom: actionbarVisibleAtBottom,
+    lastRowBottom: Math.round(lastRect.bottom),
+    wrapBottom: Math.round(wrapRect.bottom),
+    actionbarTop: Math.round(barRect.top),
+    explainItemHeight: Math.round(item.getBoundingClientRect().height),
+    explainTextWidth: Math.round(itemText.getBoundingClientRect().width),
+    explainTextLines: Math.round(itemText.getBoundingClientRect().height / lineHeight),
+    retentionRight: Math.round(select.getBoundingClientRect().right),
+    retentionVisible: select.getBoundingClientRect().right <= window.innerWidth + 1
+  };
+}
+
+function write() {
+  var payload = measure();
+  document.getElementById('out').textContent = JSON.stringify(payload);
+}
+
+write();
+window.addEventListener('load', function () {
+  write();
+  requestAnimationFrame(write);
+});
+</script>
+</body>
+</html>

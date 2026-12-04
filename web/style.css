@@ -235,6 +235,9 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 
 /* ---------------- 主区 ---------------- */
 .main {
+  /* 母本 .main 是弹性列，这里显式写回块级——控制台的主体原本就是块级排版，
+     别让母本的默认值悄悄改了各块之间的间距。 */
+  display: block;
   overflow-y: auto;
   padding: 26px 30px 40px;
 }

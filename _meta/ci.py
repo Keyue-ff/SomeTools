@@ -94,6 +94,29 @@ def 检查前端冒烟(结果: 汇总) -> None:
     结果.记("前端冒烟测试", 通过, 说明)
 
 
+def 检查样式母本(结果: 汇总) -> None:
+    """母本 CSS 的三个硬指标。
+
+    - 变量自洽：母本引用了却没定义的变量（ZombieSweep 漏定义 --accent
+      的那类 bug）；各工具引用了母本变量却没定义，也一并报出来
+    - Chrome 解析：有多少规则被静默丢掉
+    - 布局：三个宽度下页面级横向滚动、操作栏压表格、顶栏换行
+
+    后两个要真浏览器。机器上没装 Chrome/Edge 就跳过——不能因为
+    环境缺个浏览器就把整个 CI 判成红的。
+    """
+    检查 = META / "tests"
+    for 脚本, 名字 in (("check_css_vars.py", "CSS 变量自洽"),
+                       ("check_css_parse.py", "CSS 解析检查"),
+                       ("check_layout.py", "布局硬指标")):
+        路径 = 检查 / 脚本
+        if not 路径.is_file():
+            结果.记(名字, True, "脚本不存在，跳过")
+            continue
+        通过, 说明 = 跑([sys.executable, str(路径)], 名字)
+        结果.记(名字, 通过, 说明)
+
+
 def 检查单元测试(结果: 汇总) -> None:
     通过, 说明 = 跑([sys.executable, "-m", "pytest", "tests", "-q"], "控制台单测", cwd=ROOT)
     结果.记("控制台单元测试", 通过, 说明)
@@ -125,26 +148,32 @@ def main(argv: list[str] | None = None) -> int:
     结果 = 汇总()
     开始 = time.time()
 
-    print("\n[1/6] 编译")
+    print("\n[1/7] 编译")
     检查编译(结果)
-    print("\n[2/6] 母本漂移")
+    print("\n[2/7] 母本漂移")
     if 有工具代码():
         检查母本(结果)
     else:
         结果.记("母本漂移检查", True, "tools/ 不在，跳过")
-    print("\n[3/6] 声明撞名")
+    print("\n[3/7] 声明撞名")
     if 有工具代码():
         检查声明(结果)
     else:
         结果.记("前端声明撞名检查", True, "tools/ 不在，跳过")
-    print("\n[4/6] 前端冒烟")
+    print("\n[4/7] 样式母本")
+    if 有工具代码():
+        检查样式母本(结果)
+    else:
+        for 名字 in ("CSS 变量自洽", "CSS 解析检查", "布局硬指标"):
+            结果.记(名字, True, "tools/ 不在，跳过")
+    print("\n[5/7] 前端冒烟")
     if 有工具代码():
         检查前端冒烟(结果)
     else:
         结果.记("前端冒烟测试", True, "tools/ 不在，跳过")
-    print("\n[5/6] 单元测试")
+    print("\n[6/7] 单元测试")
     检查单元测试(结果)
-    print("\n[6/6] 回归验证")
+    print("\n[7/7] 回归验证")
     if args.fast:
         结果.记("回归验证", True, "--fast 跳过")
     else:
