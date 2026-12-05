@@ -142,10 +142,10 @@ def test_set_cwd_不存在的命令会报错(数据文件):
 
 
 def test_历史记下运行目录(数据文件):
-    store.remember("git-status", 0, 0.1, "F:\\Project\\SomeTools")
+    store.remember("git-status", 0, 0.1, "D:\\work\\proj")
     历史 = store.load()["history"]
     assert 历史[0]["id"] == "git-status"
-    assert 历史[0]["cwd"] == "F:\\Project\\SomeTools"
+    assert 历史[0]["cwd"] == "D:\\work\\proj"
 
 
 # --------------------------------------------------------------------------
