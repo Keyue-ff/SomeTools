@@ -1,0 +1,36 @@
+# ---------- 构建产物 ----------
+bin/
+obj/
+dist/
+out/
+publish/
+*.dll
+*.pdb
+*.exe
+!tools/**/*.exe
+
+# ---------- Visual Studio / .NET ----------
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.binlog
+msbuild.log
+
+# ---------- 工作区会话数据（含本地路径与个人记录，不入库）----------
+.workbuddy/
+
+# ---------- 编辑器与系统 ----------
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- 临时文件 ----------
+*.tmp
+*.log
+*.bak
