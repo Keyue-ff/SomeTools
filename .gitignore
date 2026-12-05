@@ -2,10 +2,12 @@ __pycache__/
 *.pyc
 .venv/
 
-# 被管的工具本体：各自是独立仓库，不纳入控制台的版本管理
-# 但 tools/README.md 是索引，要跟着控制台走
-tools/*
-!tools/README.md
+# tools/ 下的工具本体**纳入本仓库的版本管理**——
+# 控制台和工具在同一个仓库里，`git pull` 就能把工具一起更新，
+# 新工具也往这个仓库里加。
+#
+# 各工具自己的运行时数据（config/、dist/、.venv/、snippets.json …）
+# 由**每个工具目录里的 .gitignore** 挡掉，不在这里统一写。
 
 # 运行时产物
 data/
