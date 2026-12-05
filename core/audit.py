@@ -172,7 +172,7 @@ def exe_from_command(command: str) -> str:
     """从一条启动命令里挑出可执行文件路径。
 
     三种长相都要认：带引号的、不带引号但路径里有空格的、带参数的。
-    不带引号又有空格的那种（`D:\\DockerDesktop\\Docker Desktop.exe`）只能靠
+    不带引号又有空格的那种（形如 `D:\\Apps\\Some App\\app.exe`）只能靠
     「从长到短逐段试，磁盘上真存在才算」——实测本机 10 条注册表项里两种都有。
     """
     text = str(command or "").strip()

@@ -104,8 +104,8 @@ def 造lnk(目标: str, 参数: str = "") -> bytes:
 
 def test_lnk_target_读得出目标和参数(sandbox):
     路径 = sandbox / "x.lnk"
-    路径.write_bytes(造lnk(r"E:\ollama\ollama app.exe", "--flag"))
-    assert audit.lnk_target(str(路径)) == (r"E:\ollama\ollama app.exe", "--flag")
+    路径.write_bytes(造lnk(r"D:\apps\ollama\ollama app.exe", "--flag"))
+    assert audit.lnk_target(str(路径)) == (r"D:\apps\ollama\ollama app.exe", "--flag")
 
 
 def test_lnk_target_没有参数(sandbox):

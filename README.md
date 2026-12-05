@@ -67,7 +67,7 @@ tasklist /svc           227 毫秒   服务名 → PID，一次拿全
 6. **68 个服务的 `DisplayName` 是 `@dll,-编号`。** `RegLoadMUIStringW` 能解成本地语言
    （实测每个约 0.3 毫秒），解不开就原样显示，不猜。
 7. **`.lnk` 直接按 MS-SHLLINK 解析。** 实测 0.107 毫秒，和 PowerShell `WScript.Shell` 给的
-   目标一致（`E:\ollama\ollama app.exe`），而 PowerShell 那条路要 258 毫秒。
+   目标一致，而 PowerShell 那条路要 258 毫秒。
    注意 `LinkTargetIDList` 的 2 字节长度**不计入** `IDListSize`，算错一个字节后面全歪。
 
 ## 动手的底线
