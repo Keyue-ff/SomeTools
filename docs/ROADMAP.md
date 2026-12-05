@@ -864,3 +864,53 @@ flex 项的自动最小尺寸本来就是 0。真正被挤的是**顶栏**（61p
 实际表现是文件里留下一堆本该清掉的重复规则。
 
 共删掉 **50 条**重复规则（ZombieSweep 的 style.css 从 289 行降到 153 行）。
+
+### 13.9 隐私 / 敏感信息 / 绝对路径复查
+
+交付完顺手把整个仓库扫了一遍——路径一旦进了 git 历史就洗不掉了。
+
+**扫的范围是「已跟踪文件」**：gitignore 掉的临时文件不算问题，
+真提交进去的才算。9 个仓库、314 个已跟踪文件。
+
+**没问题的（这些是结论，不是猜测）**：
+
+- 用户名在已跟踪文件里**一处都没有**
+- 9 个仓库**都没有 git 远端**（不会带凭据）
+- **没有** .env / 私钥 / credentials 被跟踪
+- APP_TOKEN 是运行时 secrets.token_urlsafe(24) 生成的，不是写死的
+- LocalTrafficAnalyse 的真实 ipapi.is key **没被跟踪**
+  （.gitignore 里明写「config/ 里可能有真实密钥，**绝不要提交**」，
+  工具自己还带了个发布前扫描器 	ools/check_release.py）
+- 它的 xports/、session / 访客 CSV 在磁盘上**根本不存在**
+
+**改掉的机器专属路径**（实测数字一个没动，只把路径换成通用说法）：
+
+| 位置 | 原来写的 |
+|---|---|
+| docs/REVIEW-pid-guard.md | <项目盘>\MinimaxUse\.minimax、\AgentConfig\SelfSkill\CodexDefense\ |
+| docs/ROADMAP.md | F:\Project |
+| FileUnlock 源码注释 + README | F:\Project、F:\Project\SomeTools（docstring 和代码注释是**两份**，两份都改了） |
+| SnippetBox README + 测试 | F:\Project\SomeTools |
+| StartupAudit README + 源码 + 测试 | E:\ollama\...、D:\DockerDesktop\... |
+| LocalTrafficAnalyse 验证脚本 | D:\WPS\WPS Office |
+
+**顺带修了一个真 bug**：_meta/verify_disk.py 还原运行时数据时，
+用 shutil.move 把备份挪回一个**已经存在**的目录——shutil 的语义是
+「挪进去」而不是「替换」，于是**每跑一次磁盘回归，工具目录里就多套一层
+_quarantine-backup**。实测已经套了 **11 层**，路径撑到超长，
+连 
+glob 都跑不动。备份和还原两处都加了「先清干净再挪」，
+修复后连跑两次回归，quarantine/ 里只剩 index.json。
+
+**加了一道常设防线**：_meta/tests/check_privacy.py 接进 CI。
+判据是扫完 314 个文件之后定的：
+
+- 形态类（用户名 / 家目录 / 密钥 / 私钥 / 连接串）任何机器上都成立 → 直接判
+- 盘符绝对路径按**事实**判定：**这个路径在这台机器上真的存在**才算问题。
+  D:\data\report.xlsx 这种示例到处都有，报了就是噪声；
+  但 C:\Users\<用户名>\... 这种真存在又带用户名的，报出来才有意义
+
+第一版纯按形态判，误报 85 处（C:\Program Files 被空格截断、示例路径全被报出来）；
+改成「按事实判 + 标准路径白名单 + 凭据上下文」之后，剩下 7 处是真的本机路径，全部改掉。
+
+CI 从 16 项扩到 **17 项**。
