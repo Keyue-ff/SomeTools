@@ -1,0 +1,41 @@
+# 本地缓存（归属查询结果与日配额）
+cache/
+
+# 本地配置与密钥（ipapi.is API Key、告警 webhook 地址、防护策略）
+# —— config/ 里可能有真实密钥，**绝不要提交**
+config/
+
+# 浏览器配置目录与截图产物
+# 这些目录里是完整的 Edge 用户配置，含 Cookies、历史记录、自动填充信息、
+# 登录数据，以及抓包文件（真实网络流量）。全部属于个人隐私，严禁提交。
+.workbuddy/
+.verify/profile-shot/
+.verify/style-out/
+.verify/edge-out/
+.verify/edge-cdp-*/
+.verify/edge-dbg-*/
+.verify/edge-elev-*/
+.verify/behavior.png
+
+# 导出的会话与报告（内含真实流量、访客 IP 与归属信息）
+exports/
+*.session.json
+session-*.json
+visitors-*.csv
+visitors-*.json
+analysis-*.csv
+analysis-*.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# 编辑器与系统
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store

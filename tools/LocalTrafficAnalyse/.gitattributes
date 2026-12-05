@@ -1,0 +1,24 @@
+# 仓库内统一按 LF 存储，检出时再按平台转换。
+# 不加这一份的话，Windows 用户若配置了 core.autocrlf=true，
+# 克隆后整个目录会变成 CRLF，提交时又产生整树 diff。
+* text=auto eol=lf
+
+# Windows 批处理必须是 CRLF —— LF 结尾的 .bat 在 cmd 里可能出现解析异常
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# 二进制文件不做任何转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.pcap binary
+*.pcapng binary
+*.cap binary
+*.zip binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
