@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="app-token" content="{{APP_TOKEN}}">
+<meta name="app-name" content="ZombieSweep">
+<meta name="app-base" content="{{APP_BASE}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZombieSweep · 僵尸扫描</title>
+<link rel="stylesheet" href="/static/webkit.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <div class="logo">ZS</div>
+    <div class="brand-text">
+      <strong>ZombieSweep</strong>
+      <em>僵尸扫描</em>
+    </div>
+  </div>
+
+  <div class="bar-right">
+    <span class="scan-chip" id="scanChip" hidden><i></i><span id="scanChipText"></span></span>
+    <button class="btn btn-primary" id="btnScan">开始扫描</button>
+  </div>
+</header>
+
+<main class="main" id="main">
+  <!-- 统计 -->
+  <section class="stats" id="stats">
+    <div class="stat"><span class="stat-label">在跑的进程</span><b id="stTotal">—</b></div>
+    <div class="stat"><span class="stat-label">僵尸</span><b id="stZombie">—</b></div>
+    <div class="stat"><span class="stat-label">无主残留</span><b id="stOrphan">—</b></div>
+    <div class="stat"><span class="stat-label">扫描用时</span><b id="stDuration">—</b></div>
+  </section>
+
+  <!-- 判定依据 -->
+  <section class="explain" id="explain">
+    <div class="explain-item">
+      <span class="tag tag-bad">僵尸</span>
+      <span>进程已经退出，但句柄没释放，PID 和内存还占着。<b>它们结束不了</b>——要回收得关掉握着它句柄的那个进程。</span>
+    </div>
+    <div class="explain-item">
+      <span class="tag tag-info">无主残留</span>
+      <span>父进程已经退出，它还在跑。<b>在 Windows 上这是常态而不是异常</b>，所以这条只当线索，最终由你决定。</span>
+    </div>
+    <div class="explain-item">
+      <span class="tag tag-info">保留期限</span>
+      <span>还在跑的<b>一直保留</b>；已经退出的按你选的期限算——选「2 小时」就只留最近 2 小时内退出的。退出时间读不出来的也留着，不藏读不准的东西。</span>
+    </div>
+  </section>
+
+  <!-- 筛选 -->
+  <div class="filters">
+    <button class="chip is-active" data-filter="all">全部</button>
+    <button class="chip" data-filter="zombie">僵尸</button>
+    <button class="chip" data-filter="orphan">无主残留</button>
+    <span class="grow"></span>
+    <label class="retention" title="已退出的进程保留多久">
+      <span>保留期限</span>
+      <select id="selRetention"></select>
+    </label>
+    <span class="filter-meta" id="filterMeta"></span>
+  </div>
+
+  <!-- 列表 -->
+  <div class="tablewrap" id="tablewrap" hidden>
+    <table class="ptable">
+      <thead>
+        <tr>
+          <th class="col-check"><input type="checkbox" id="chkAll" title="全选"></th>
+          <th class="col-kind">类别</th>
+          <th>进程</th>
+          <th class="col-num">PID</th>
+          <th class="col-parent">父进程</th>
+          <th class="col-num">内存</th>
+          <th class="col-time">时间</th>
+          <th class="col-ports">端口</th>
+          <th class="col-flag">窗口</th>
+          <th class="col-why">依据</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <p class="empty" id="empty" hidden></p>
+
+  <!-- 操作栏 -->
+  <footer class="actionbar" id="actionbar" hidden>
+    <span class="pick-info" id="pickInfo">已选 0 个</span>
+    <span class="grow"></span>
+    <label class="check inline"><input type="checkbox" id="chkGraceful" checked> 先让它自己退出</label>
+    <button class="btn" id="btnCancel">取消选择</button>
+    <button class="btn btn-danger" id="btnEnd">结束所选</button>
+  </footer>
+</main>
+
+<div class="toasts" id="toasts"></div>
+<script src="/static/webkit.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

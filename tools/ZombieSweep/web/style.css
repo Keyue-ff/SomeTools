@@ -1,0 +1,142 @@
+/* ZombieSweep · 僵尸扫描 —— 样式
+ *
+ * 中性的颜色 / 圆角 / 阴影全部来自 webkit.css（母本），这里只写自己的布局
+ * 和这个工具特有的零件：统计卡、判定说明、进程表、底部操作栏。
+ */
+
+/* 品牌色必须自己定 —— 母本 webkit.css 只「引用」var(--accent)（主按钮底色、
+ * 焦点环、复选框选中色），从不定义它。漏了这一段，主按钮就是透明底、
+ * 键盘焦点环也看不见。 */
+:root {
+  --accent: #d24b74;
+  --accent-soft: rgba(210, 75, 116, .2);
+  /* 表格最小宽度。母本 .ptable 用 var(--ptable-min, 980px)，
+     加列时只改这一个数字，不用重写整条规则。 */
+  --ptable-min: 1120px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.55 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+.logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(140deg, var(--bad), var(--warn));
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: .5px;
+}
+
+.mono { font-family: var(--mono); font-size: 12.5px; }
+
+.explain-item b { color: var(--text-strong); }
+
+.tag {
+  flex: 0 0 auto;
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tag-bad  { background: var(--bad-soft);  color: var(--bad); }
+.tag-warn { background: var(--warn-soft); color: var(--warn); }
+.tag-info { background: var(--info-soft); color: var(--info); }
+
+/* 保留期限下拉框 */
+.retention {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.retention select {
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.retention select:hover { border-color: var(--text-3); }
+.retention select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+.ptable tr.is-picked { background: var(--info-soft); }
+
+.col-check { width: 34px; }
+.col-kind { width: 92px; }
+.col-num { width: 78px; text-align: right; }
+.col-parent { width: 150px; }
+.col-time { width: 168px; }
+.col-ports { width: 96px; }
+.col-flag { width: 48px; }
+
+.col-name { min-width: 160px; }
+
+.col-name .pname {
+  display: block;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.col-name .pexe {
+  display: block;
+  font-size: 11.5px;
+  color: var(--text-3);
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.col-why {
+  color: var(--text-2);
+  font-size: 12.3px;
+  /* 依据是这张表最该读的一列，不能被挤成一条细缝 */
+  min-width: 240px;
+}
+
+.check.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.btn-danger {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) { filter: brightness(1.06); }
+.btn-danger:disabled { opacity: .5; cursor: not-allowed; }
+
+/* 窄屏的顶栏换行、表格横向滚动，母本在 860px 断点上已经管了。
+   窄屏不藏列——给 td 加 display:none 会破坏表格的列结构，
+   信息一个不丢，横向滚着看。 */

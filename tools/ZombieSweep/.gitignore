@@ -1,0 +1,8 @@
+# Python 缓存
+__pycache__/
+*.pyc
+
+# pytest
+.pytest_cache/
+
+.DS_Store
