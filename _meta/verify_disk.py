@@ -226,6 +226,10 @@ def 备份运行时数据(tool: Path, box: Path) -> dict:
     quarantine = tool / "quarantine"
     if quarantine.is_dir():
         moved = box / "_quarantine-backup"
+        # 目标已经存在的话，shutil.move 会把源**挪进去**而不是替换，
+        # 上一次跑崩了留下的目录会让这次又套一层。挪之前先清干净。
+        if moved.exists():
+            shutil.rmtree(moved, ignore_errors=True)
         shutil.move(str(quarantine), str(moved))
         saved["quarantine"] = moved
     return saved
@@ -236,7 +240,15 @@ def 还原运行时数据(tool: Path, saved: dict) -> None:
     if "sorter.json" in saved:
         cfg.write_bytes(saved["sorter.json"])
     if "quarantine" in saved:
-        shutil.move(str(saved["quarantine"]), str(tool / "quarantine"))
+        目标 = tool / "quarantine"
+        # 验证期间工具自己会新建 quarantine/，还原前必须先把它清掉。
+        # **不清理的话 shutil.move 会把备份挪进去而不是替换**——
+        # shutil 的语义是「目标已存在就挪进去」，
+        # 于是每跑一次回归，工具目录里就多套一层 _quarantine-backup。
+        # 实测套了 11 层，还把路径撑到超长。
+        if 目标.exists():
+            shutil.rmtree(目标, ignore_errors=True)
+        shutil.move(str(saved["quarantine"]), str(目标))
 
 
 # --------------------------------------------------------------------------

@@ -21,7 +21,7 @@
 |---|---|---|
 | 1 | `alive()` 改用 `GetProcessTimes` + 检查退出时间 | **真 bug 修复**。之前用 `OpenProcess` 判存活，而它对「已终止但句柄未释放」的进程仍返回成功 → 死进程被判成活着。实测：进程退出后句柄仍可开，但 `_win_started` 返回 `0.0`，判对了 |
 | 2 | 记录 PID 时一并记创建时间 | PID 复用的标准防护做法，方向没问题。**问题只在"核对了几遍"** |
-| 3 | 清单存相对路径（`project_path` / `project_relative`） | load/save 对称，自洽。LocalTrafficAnalyse 里硬编码的 `F:/MinimaxUse/.minimax` 也一并改成按项目盘推导 |
+| 3 | 清单存相对路径（`project_path` / `project_relative`） | load/save 对称，自洽。LocalTrafficAnalyse 里硬编码的运行时数据目录（形如 `<项目盘>\MinimaxUse\.minimax`）也一并改成按项目盘推导 |
 | 4 | FileSweep 删除前复核（`_check_file` 比对 dev/ino/ctime/mtime/size） | 比我的实现更严，防的是「扫描后文件被换了还照删」 |
 | 5 | DownloadSorter 移动前核对文件身份 | 同上 |
 | 6 | SpaceMap 节点上限改折叠到父节点 | 修了个真 bug：原来 `idx = -1` 然后往里 append，负数下标 |
@@ -189,7 +189,8 @@ if any(pid not in identities for pid in pids):
 
 ## 附二：这次经验已经写成 skill
 
-`F:\AgentConfig\SelfSkill\CodexDefense\`（英文 `codex-defense.md` + 中文对照 `codex-defense-zh.md`）。
+本机的个人技能目录（`SelfSkill\CodexDefense\`，英文 `codex-defense.md` + 中文对照
+`codex-defense-zh.md`）。
 
 记的是三件事：**守卫必须有退路**、**一个强不变量胜过两个弱检查**、
 **相信开销之前先量**（附 psutil 那个 180 倍的实测）。
