@@ -6,7 +6,10 @@
 控制台本身零依赖（只要 Python 3.10+），工具是「声明」进 `config/tools.json` 的——
 以后再加十个工具，也只是往清单里加十条记录，不用改一行控制台代码。
 
-目前接入（都放在 `tools/` 下，各自仍是独立的 git 仓库）：
+**控制台和工具在同一个仓库里**（`tools/` 下的每个子目录都是一个工具）。
+一次 `git pull`，控制台和所有工具一起更新。
+
+目前接入：
 
 | 工具 | 目录 | 启动方式 |
 |---|---|---|
@@ -27,10 +30,37 @@
 ## 快速开始
 
 ```bat
-start.bat
+setup.bat          :: 首次：检查环境，把缺的准备好
+start.bat          :: 起控制台 → http://127.0.0.1:7788/
 ```
 
-双击即可：起服务 → 打开浏览器 → 停在 `http://127.0.0.1:7788/`。
+**`setup.bat` 是新克隆后的第一步。** 它会检查 Python / git / .NET SDK，
+逐个工具看能不能跑，缺什么**明确说缺什么、怎么补**：
+
+```
+[2/3] 工具就绪（清单里 8 个）
+  [!!] 本地流量分析         tools/LocalTrafficAnalyse
+       缺：tools/LocalTrafficAnalyse/.venv/Scripts/python.exe
+       补：缺虚拟环境，建好并装上依赖就能跑
+           cd tools/LocalTrafficAnalyse
+           python -m venv .venv
+           .venv\Scripts\python.exe -m pip install -r requirements.txt
+  [OK] WatchProgress        tools/WatchProgress
+  ...
+```
+
+能自动补的直接补上（WatchProgress 的 `dotnet publish` 只要几秒）。
+**装 Python 依赖不自动做**——太重、可能要联网，只给确切命令让你自己跑。
+
+只想看不碰：
+
+```bat
+python _meta\setup.py --check
+```
+
+`start.bat` 会先做一次轻量自检，把没准备好的工具列出来（缺什么、怎么补），
+**但不会因为有工具没准备好就拒绝启动**——控制台照常能用，只是那几张卡是灰的。
+
 关掉命令行窗口或按 `Ctrl+C` 退出控制台，**已经启动的工具会继续在后台运行**（这是特性，不是漏洞）。
 
 想彻底关掉控制台又找不到窗口：
@@ -45,6 +75,48 @@ stop.bat
 python console.py --port 7799        # 换端口
 python console.py --no-browser       # 只起服务（开机自启用这个）
 python console.py --force            # 忽略已存在的实例，强行再起一个
+```
+
+---
+
+## 怎么更新
+
+```bat
+update.bat
+```
+
+一条命令把整个工具箱更新到最新，并说清楚**更新了什么、现在什么状态、接下来该做什么**：
+
+```
+── 一、更新了什么 ────────────────────
+  分支：main   拉了 3 个提交
+  母本：23 份副本已重新分发（DevDoctor/core/_kit.py …）
+
+── 二、现在什么状态 ────────────────────
+  工具就绪：7/8
+      [!] WatchProgress：启动程序不存在：...\dist\WatchProgress.exe（更新前还能跑）
+
+── 三、接下来该做什么 ────────────────────
+  [重建] WatchProgress：源码变了（2 个文件）：dist/ 里的 exe 就是旧的了，必须重新 publish
+      cd tools\WatchProgress\src
+      dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o ../dist
+```
+
+要点：
+
+- **只允许 fast-forward**。本地和远端有分叉就停下报告，
+  **不会** reset、不会 checkout 覆盖、不会 stash、不会 force——你的本地提交比更新重要
+- **本地有未提交改动就停下**，逐条列出来，不替你 stash 或丢弃
+- 更新会改磁盘上的文件，**正在运行的工具可能读到半新半旧的文件**，所以会提示你（但不替你强杀）
+- 母本（`_meta/kit.py`、`_meta/webkit.*`、`_meta/syskit.py`）更新后会自动重新分发到各工具
+- 重新分发会留下已跟踪文件的改动，**要提交一下**（报告里给命令）：
+  `git add -A && git commit -m "同步母本副本"`
+
+只看不动：
+
+```bat
+python _meta\update.py --check      :: 看有没有更新、哪些工具缺东西
+python _meta\update.py --dry        :: 演练：会做什么，但不写任何东西
 ```
 
 ---
@@ -69,7 +141,27 @@ python console.py --force            # 忽略已存在的实例，强行再起�
 
 ## 加一个新工具
 
-三种方式，效果一样。
+**一条命令**：
+
+```bat
+python _meta\add_tool.py MyTool --name "我的工具" --port 9100 --summary "一句话说明"
+```
+
+它会生成 `tools/MyTool/`（入口、`core/_kit.py`、前端、`tests/`、`.gitignore`、README），
+注册进 `config/tools.json`，然后**真的起一次服务、打一次 `/api/status`、停下来**——
+生成完就算数不算数，跑过才算。
+
+```bat
+python _meta\add_tool.py MyTool --dry    :: 只看会做什么，一个文件都不写
+```
+
+生成完还差三步（一次性的，新工具才需要）：
+
+1. 把工具名加进 `_meta/tests/frontend_smoke.mjs` 的 `TARGETS` 和 `_meta/ci.py` 的 `TOOLS`
+2. `git add tools/MyTool config/tools.json` 提交进本仓库
+3. `python _meta\sync_kit.py --check` 确认母本副本没有漂移
+
+**也可以手工加**，控制台不挑你怎么加：
 
 **1. 界面里加**：右上角「添加工具」→ 填目录 → 点「自动识别」→ 保存。
 
@@ -169,6 +261,10 @@ WatchProgress 走第二条（等同点窗口右上角的 ×），都不行才强
 ```
 SomeTools/
 ├─ console.py            入口：起服务、开浏览器、单实例检测
+├─ start.bat             双击起控制台（先做一次快速就绪自检）
+├─ setup.bat             双击做首次准备（环境检查 + 编译/补齐）
+├─ update.bat            双击更新（pull + 重新分发母本 + 报告）
+├─ stop.bat              关掉控制台
 ├─ core/
 │  ├─ manifest.py        清单读写与校验（config/tools.json）
 │  ├─ probe.py           进程快照 / 端口归属 / HTTP 探测、结束进程
@@ -178,8 +274,8 @@ SomeTools/
 │  └─ server.py          REST API + 静态页面 + 安全校验
 ├─ web/                  界面（原生 HTML/CSS/JS，无构建）
 ├─ tools/                被管的工具本体，一个工具一个子目录
-│  ├─ LocalTrafficAnalyse/   含 .venv、config、.git
-│  ├─ WatchProgress/         含 src、dist、.git
+│  ├─ LocalTrafficAnalyse/   本地流量分析（外部收录）
+│  ├─ WatchProgress/         进程/服务/端口管理器（外部收录，.NET）
 │  ├─ DiskMate/              磁盘管家（空间图 + 清扫 + 重复文件 + 下载归档）
 │  ├─ DevDoctor/             环境体检（解释器/venv/代理/PATH 诊断）
 │  ├─ SnippetBox/            命令面板（常用命令卡片化）
@@ -188,15 +284,24 @@ SomeTools/
 │  └─ FileUnlock/            文件解锁（谁占着这个文件）
 ├─ _meta/
 │  ├─ kit.py             各工具共用服务外壳的**母本**（后端）
+│  ├─ syskit.py          系统类工具共用的底座母本（进程/端口/窗口）
 │  ├─ webkit.js          各工具共用的前端底座（取令牌、发请求、弹提示）
-│  ├─ webkit.css         各工具共用的前端底座（配色变量、通用零件）
+│  ├─ webkit.css         各工具共用的前端底座（配色变量、通用零件、布局）
 │  ├─ sync_kit.py        把母本分发下去 / --check 查漂移
+│  ├─ toolstate.py       「这个工具现在能不能跑、缺什么」的**唯一判断**
+│  ├─ setup.py           启动前自检与准备
+│  ├─ update.py          更新流程（pull / 重新分发 / 报告）
+│  ├─ add_tool.py        新工具脚手架
 │  ├─ ci.py              一次跑完全部检查（本地与 CI 同一套）
 │  ├─ bench.py           性能基准
 │  ├─ check_dup_decls.py 扫前端顶层声明撞名（撞了整页白屏）
 │  └─ tests/
 │     ├─ harness.py      测试脚手架（沙箱一律在 test/ 下面）
-│     └─ frontend_smoke.mjs  前端冒烟测试
+│     ├─ frontend_smoke.mjs  前端冒烟测试
+│     ├─ check_css_vars.py / check_css_parse.py / check_layout.py
+│     │                   样式母本的三道检查（变量自洽 / Chrome 解析 / 布局）
+│     ├─ check_tool_layout.py  量**每个工具的真实页面**在三个宽度下的布局
+│     └─ check_privacy.py  隐私与敏感信息检查（机器专属路径、密钥）
 ├─ config/tools.json     工具清单（可手改）
 ├─ logs/<id>.log         每个工具的输出
 ├─ data/state.json       控制台启动过的 PID 记录
@@ -206,14 +311,18 @@ SomeTools/
 └─ docs/ROADMAP.md       规划与落地记录
 ```
 
-`tools/` 里的每个子目录都是独立的 git 仓库，控制台不碰它们的代码，只负责启停。
-换句话说：删掉 `console.py`、`core/`、`web/`，这些工具照样能按原来的方式单独运行。
+`tools/` 里的每个子目录是**一个工具**，跟控制台在同一个仓库里。
+每个工具自己的 `.gitignore` 挡住它的运行时数据（`config/`、`dist/`、`.venv/`、
+`snippets.json` …），根 `.gitignore` 不统一管这些。
+
+安全层的实现见 `_meta/kit.py`：各工具 `core/_kit.py` 是它的分发副本，
+改动请改母本再同步，别在工具里单独改。
 
 ---
 
 ## 回归验证
 
-192 个测试，覆盖最容易出事的几处。改完代码跑一遍就知道有没有弄坏：
+改完代码跑一遍就知道有没有弄坏：
 
 ```bat
 python _meta\ci.py                :: 跑全部检查（本地与 CI 同一套）
@@ -221,7 +330,8 @@ python _meta\verify_all.py        :: 只跑回归验证
 python _meta\bench.py             :: 性能基准
 ```
 
-`ci.py` 依次跑六类检查：编译 / 母本漂移 / 前端声明撞名 / 前端冒烟 / 单元测试 / 回归验证。
+`ci.py` 依次跑八类检查：编译 / 母本漂移 / 前端声明撞名 / 样式母本（三道）
+/ 隐私与敏感信息 / 前端冒烟 / 单元测试 / 回归验证。
 
 | 套件 | 覆盖 |
 |---|---|
