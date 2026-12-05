@@ -69,7 +69,7 @@ ROOT = HERE.parents[1]
 占位 = re.compile(
     r"(?i)(example\.(com|org)|example-host|<your|YOUR_|xxx|test-key|"
     r"PLACEHOLDER|CHANGEME|TODO|FIXME|your[-_]?name|localhost|"
-    r"某人|没有这个|不存在|随手丢|\.\.\.)")
+    r"某人|没有这个|不存在|随手丢|\.\.\.|<[^>]{1,20}>)")
 
 
 def 仓库列表() -> list[tuple[str, pathlib.Path]]:

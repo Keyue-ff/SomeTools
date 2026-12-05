@@ -885,14 +885,14 @@ flex 项的自动最小尺寸本来就是 0。真正被挤的是**顶栏**（61p
 
 **改掉的机器专属路径**（实测数字一个没动，只把路径换成通用说法）：
 
-| 位置 | 原来写的 |
+| 位置 | 原来写的是什么（**这里不重抄原路径**——抄了就等于又引入一遍） |
 |---|---|
-| docs/REVIEW-pid-guard.md | <项目盘>\MinimaxUse\.minimax、\AgentConfig\SelfSkill\CodexDefense\ |
-| docs/ROADMAP.md | F:\Project |
-| FileUnlock 源码注释 + README | F:\Project、F:\Project\SomeTools（docstring 和代码注释是**两份**，两份都改了） |
-| SnippetBox README + 测试 | F:\Project\SomeTools |
-| StartupAudit README + 源码 + 测试 | E:\ollama\...、D:\DockerDesktop\... |
-| LocalTrafficAnalyse 验证脚本 | D:\WPS\WPS Office |
+| docs/REVIEW-pid-guard.md | agent 的运行时数据目录、用户的个人技能目录 |
+| docs/ROADMAP.md | 本机的项目大目录 |
+| FileUnlock 源码注释 + README | 本机的项目大目录和项目根（docstring 和代码注释是**两份**，两份都改了） |
+| SnippetBox README + 测试 | 本机的项目根 |
+| StartupAudit README + 源码 + 测试 | 本机装的两个应用目录 |
+| LocalTrafficAnalyse 验证脚本 | 本机装的 WPS 目录 |
 
 **顺带修了一个真 bug**：_meta/verify_disk.py 还原运行时数据时，
 用 shutil.move 把备份挪回一个**已经存在**的目录——shutil 的语义是
@@ -907,10 +907,13 @@ glob 都跑不动。备份和还原两处都加了「先清干净再挪」，
 
 - 形态类（用户名 / 家目录 / 密钥 / 私钥 / 连接串）任何机器上都成立 → 直接判
 - 盘符绝对路径按**事实**判定：**这个路径在这台机器上真的存在**才算问题。
-  D:\data\report.xlsx 这种示例到处都有，报了就是噪声；
-  但 C:\Users\<用户名>\... 这种真存在又带用户名的，报出来才有意义
+  形如 `D:\data\report.xlsx` 的示例路径到处都有，报了就是噪声；
+  但真存在又带用户名的家目录路径，报出来才有意义
 
-第一版纯按形态判，误报 85 处（C:\Program Files 被空格截断、示例路径全被报出来）；
+第一版纯按形态判，误报 85 处（`C:\Program Files` 被空格截断、示例路径全被报出来）；
 改成「按事实判 + 标准路径白名单 + 凭据上下文」之后，剩下 7 处是真的本机路径，全部改掉。
+
+**这道防线反过来抓到了本节自己**——初稿把被删掉的路径原样抄进了表格，
+检查立刻报出来。这正是要的效果：路径连提都不该提。
 
 CI 从 16 项扩到 **17 项**。
