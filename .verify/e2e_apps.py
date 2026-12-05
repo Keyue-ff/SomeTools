@@ -19,8 +19,8 @@ from traffic_analyzer.server import AppConfig, TrafficApp  # noqa: E402
 WPS_CANDIDATES = [
     os.path.join(os.environ.get("LOCALAPPDATA", ""), "Kingsoft", "WPS Office"),
     os.path.join(os.environ.get("ProgramFiles", ""), "Kingsoft", "WPS Office"),
-    r"D:\WPS\WPS Office",
-    r"C:\WPS\WPS Office",
+    r"D:\Apps\WPS Office",
+    r"C:\Apps\WPS Office",
 ]
 WPS_EXE_NAMES = ["wps.exe", "et.exe", "wpp.exe", "wpspdf.exe", "wpscloudsvr.exe"]
 INTERFACE = "WLAN"
