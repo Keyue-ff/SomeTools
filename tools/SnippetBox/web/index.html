@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="app-token" content="{{APP_TOKEN}}">
+<meta name="app-name" content="SnippetBox">
+<meta name="app-base" content="{{APP_BASE}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SnippetBox · 命令面板</title>
+<link rel="stylesheet" href="/static/webkit.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <div class="logo">&gt;_</div>
+    <div class="brand-text">
+      <strong>SnippetBox</strong>
+      <em>命令面板</em>
+    </div>
+  </div>
+
+  <div class="searchbox">
+    <input id="search" placeholder="搜索命令、分组…" spellcheck="false">
+  </div>
+
+  <div class="bar-right">
+    <span class="run-chip" id="runChip" hidden><i></i><span id="runChipText">运行中</span></span>
+    <button class="btn btn-primary" id="btnNew">新建命令</button>
+  </div>
+</header>
+
+<main class="main" id="main">
+  <p class="empty" id="empty" hidden>还没有命令，点右上角新建一条。</p>
+  <div id="groups"></div>
+</main>
+
+<!-- 输出抽屉 -->
+<section class="drawer" id="drawer">
+  <header class="drawer-head">
+    <div class="drawer-title">
+      <span class="dot" id="dot"></span>
+      <strong id="outTitle">输出</strong>
+      <span class="drawer-meta" id="outMeta"></span>
+    </div>
+    <div class="drawer-actions">
+      <button class="btn btn-sm" id="btnStop" hidden>停止</button>
+      <button class="btn btn-sm" id="btnCopy">复制</button>
+      <button class="icon-btn" id="btnCollapse">▾</button>
+    </div>
+  </header>
+  <pre class="terminal" id="terminal"></pre>
+</section>
+
+<!-- 编辑器 -->
+<div class="modal" id="editor" hidden>
+  <div class="modal-card">
+    <header class="modal-head">
+      <strong id="editorTitle">新建命令</strong>
+      <button class="icon-btn" id="editorClose">✕</button>
+    </header>
+    <div class="modal-body">
+      <div class="row2">
+        <label class="field"><span>名称</span><input id="fName" placeholder="重启流量分析"></label>
+        <label class="field"><span>分组</span><input id="fGroup" placeholder="项目" list="groupList"></label>
+      </div>
+      <datalist id="groupList"></datalist>
+
+      <label class="field">
+        <span>工作目录</span>
+        <div class="input-row">
+          <input id="fCwd" placeholder="../..">
+          <button class="btn" id="fPick">选择…</button>
+        </div>
+      </label>
+
+      <div class="row2">
+        <label class="field">
+          <span>运行方式</span>
+          <select id="fMode">
+            <option value="argv">直接执行（安全，不走 shell）</option>
+            <option value="shell">经过 shell（支持管道/重定向）</option>
+          </select>
+        </label>
+        <label class="field"><span>超时（秒）</span><input id="fTimeout" type="number" min="3" max="1800" value="30"></label>
+      </div>
+
+      <label class="field">
+        <span id="fCmdLabel">命令（一行一个参数）</span>
+        <textarea id="fCmd" rows="4" spellcheck="false" placeholder="git&#10;status&#10;-sb"></textarea>
+      </label>
+
+      <label class="field">
+        <span>参数（一行一个，写 <code>key:标签:默认值</code>，命令里用 {key} 引用）</span>
+        <textarea id="fParams" rows="2" spellcheck="false" placeholder="n:条数:10"></textarea>
+      </label>
+
+      <label class="field"><span>备注</span><input id="fNote" placeholder="可选"></label>
+      <label class="check"><input type="checkbox" id="fDanger"> 标记为危险操作（每次运行都要二次确认）</label>
+    </div>
+    <footer class="modal-foot">
+      <span class="grow"></span>
+      <button class="btn" id="editorCancel">取消</button>
+      <button class="btn btn-primary" id="editorSave">保存</button>
+    </footer>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<script src="/static/webkit.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
