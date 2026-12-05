@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="app-token" content="{{APP_TOKEN}}">
+<meta name="app-name" content="DevDoctor">
+<meta name="app-base" content="{{APP_BASE}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevDoctor · 开发环境体检</title>
+<link rel="stylesheet" href="/static/webkit.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <div class="logo">DD</div>
+    <div class="brand-text">
+      <strong>DevDoctor</strong>
+      <em>开发环境体检</em>
+    </div>
+  </div>
+
+  <div class="roots">
+    <span class="roots-label">项目目录</span>
+    <div class="chips" id="rootChips"></div>
+    <button class="chip-add" id="btnAddRoot" title="添加项目目录">+</button>
+  </div>
+
+  <div class="actions">
+    <button class="btn" id="btnConfig">配置</button>
+    <button class="btn" id="btnMirrors">软件源</button>
+    <button class="btn" id="btnVenv">新建环境</button>
+    <button class="btn btn-primary" id="btnRefresh">重新体检</button>
+  </div>
+</header>
+
+<main class="main">
+  <section class="hero" id="hero">
+    <h1>看看这台机器的开发环境有没有漂</h1>
+    <p class="lead">
+      查解释器、虚拟环境、Node、代理、Git、PATH、系统设置。<b>只诊断，不修改</b>——每条问题都给出证据和该敲的命令。
+    </p>
+    <button class="btn btn-primary btn-lg" id="btnRun">开始体检</button>
+    <p class="soft">体检会读取注册表、执行几个只读命令（版本号、配置查询），不会安装或改动任何东西。</p>
+  </section>
+
+  <section class="running" id="running" hidden>
+    <div class="pulse"></div>
+    <div>
+      <strong>正在体检…</strong>
+      <p id="runningHint">正在收集解释器与虚拟环境信息</p>
+    </div>
+  </section>
+
+  <section class="report" id="report" hidden>
+    <div class="summary" id="summary"></div>
+
+    <div class="group-nav" id="groupNav"></div>
+
+    <div class="report-head">
+      <div class="filters" id="filters">
+        <button class="filter is-active" data-filter="all">全部</button>
+        <button class="filter" data-filter="issue">只看问题</button>
+      </div>
+      <div class="meta" id="meta"></div>
+    </div>
+
+    <div id="groups"></div>
+    <p class="foot-note">
+      体检结果只在本机显示，不上报任何地方。有些提示（比如 PYTHONPATH 被设置）是正常的，
+      只要你的项目跑得动就可以忽略。
+    </p>
+  </section>
+</main>
+
+<!-- 软件源 -->
+<div class="scrim" id="scrim" hidden></div>
+
+<aside class="drawer" id="mirrorPanel" hidden>
+  <header class="drawer-head">
+    <div>
+      <strong>软件源</strong>
+      <span class="drawer-sub" id="mirrorSub">pip 与 npm 的当前生效源</span>
+    </div>
+    <div class="drawer-actions">
+      <button class="btn btn-sm" id="btnTestAll">全部测速</button>
+      <button class="icon-btn" id="mirrorClose">✕</button>
+    </div>
+  </header>
+  <div class="drawer-body" id="mirrorBody">
+    <p class="soft">正在读取配置…</p>
+  </div>
+</aside>
+
+<!-- 配置 -->
+<aside class="drawer" id="configPanel" hidden>
+  <header class="drawer-head">
+    <div>
+      <strong>配置</strong>
+      <span class="drawer-sub">挑一套模板，或者照着说明自己改</span>
+    </div>
+    <button class="icon-btn" id="configClose">✕</button>
+  </header>
+  <div class="drawer-body" id="configBody">
+    <p class="soft">正在读取配置…</p>
+  </div>
+</aside>
+
+<!-- 新建虚拟环境 -->
+<aside class="drawer" id="venvPanel" hidden>
+  <header class="drawer-head">
+    <div>
+      <strong>新建虚拟环境</strong>
+      <span class="drawer-sub">参考已有的环境，一秒钟配好</span>
+    </div>
+    <button class="icon-btn" id="venvClose">✕</button>
+  </header>
+  <div class="drawer-body">
+    <label class="field">
+      <span>参考已有环境（可选）</span>
+      <select id="vRef"></select>
+    </label>
+    <label class="field">
+      <span>放在哪个目录下</span>
+      <div class="input-row">
+        <input id="vParent" placeholder="项目所在目录">
+        <button class="btn" id="vPick">选择…</button>
+      </div>
+    </label>
+    <div class="row2">
+      <label class="field">
+        <span>环境目录名</span>
+        <input id="vName" value=".venv">
+      </label>
+      <label class="field">
+        <span>用哪个解释器</span>
+        <select id="vPython"></select>
+      </label>
+    </div>
+    <label class="field">
+      <span>requirements.txt（可选，建完顺带装依赖）</span>
+      <input id="vReq" placeholder="留空则不装">
+    </label>
+    <label class="check"><input type="checkbox" id="vSystemSite"> 允许访问系统 site-packages</label>
+    <button class="btn btn-primary" id="vCreate">创建</button>
+    <pre class="evidence venv-log" id="vLog" hidden></pre>
+  </div>
+</aside>
+
+<div class="toasts" id="toasts"></div>
+<script src="/static/webkit.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
