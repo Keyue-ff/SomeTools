@@ -1,0 +1,13 @@
+# Python 缓存
+__pycache__/
+*.pyc
+
+# pytest
+.pytest_cache/
+
+# 运行时数据：备份账本和被挪走的启动文件
+startup.json
+startup.json.tmp
+backup/
+
+.DS_Store
